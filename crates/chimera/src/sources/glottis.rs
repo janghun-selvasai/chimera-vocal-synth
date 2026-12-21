@@ -71,6 +71,45 @@ pub const DEFAULT_GLOTTIS: GlottisParams = GlottisParams {
     chaos: 0.0,
 };
 
+/// A continuous modal-to-upper register blend. The wider open phase in the
+/// upper register follows Henrich et al. (2005, PMID 15807029). The transition
+/// range and coupling strengths are synthesis choices, not measured thresholds.
+#[derive(Clone, Debug)]
+struct Register {
+    modal_hz: f64,
+    upper: f64,
+    light: f64,
+    sustain: f64,
+    oq: f64,
+    sharp: f64,
+    chink: f64,
+    motion: Drift,
+    target: f64,
+    motion_sm: f64,
+}
+
+impl Register {
+    /// One shared contact state links pitch, excursion, pulse return and leakage.
+    #[inline]
+    fn step(&mut self, p: &GlottisParams, coef: f64, drive: f64, voicing: f64) -> f64 {
+        // Follow the score pitch over ~22 ms, excluding jitter and vibrato.
+        let relative = smoothstep(1.25, 2.45, p.f0 / self.modal_hz);
+        // Short cycles have less time to return. Even for a short fold, limit
+        // the closing edge as the period approaches 2 ms.
+        let short = smoothstep(310.0, 510.0, p.f0);
+        let target = (relative + (1.0 - relative) * 0.8 * short) * (1.0 - p.fry);
+        self.upper += 0.18 * coef * (relative * (1.0 - p.fry) - self.upper);
+        self.light += 0.18 * coef * (target - self.light);
+        // Accumulate continuous phonation over ~0.8 s. Let a consonant or
+        // breath reset it quickly enough to start a new sustained vowel.
+        let rate = if voicing > self.sustain { 0.005 } else { 0.08 };
+        self.sustain += rate * coef * (voicing - self.sustain);
+        self.motion_sm += coef * (1.0 - 0.7 * self.light) * (self.target - self.motion_sm);
+        let variation = js_min(1.0, 0.62 * js_min(1.0, p.shimmer / 0.04) + 3.0 * p.shimmer);
+        (self.motion_sm * variation * (1.0 - 0.3 * self.light) + 1.6 * (drive - 0.7)) * (1.0 - p.fry)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ParametricGlottis {
     pub fs: f64,
@@ -86,6 +125,7 @@ pub struct ParametricGlottis {
     drift_value: f64,
     drift_counter: i32,
     pitch_factor: f64,
+    register: Option<Register>,
     /// smoothed voicing gate 0..1 (telemetry)
     pub voicing: f64,
     voicing_sm: f64,
@@ -123,6 +163,7 @@ impl ParametricGlottis {
             drift_value: 0.0,
             drift_counter: 0,
             pitch_factor: 1.0,
+            register: None,
             voicing: 0.0,
             voicing_sm: 0.0,
             dp_sm: 0.0,
@@ -135,6 +176,24 @@ impl ParametricGlottis {
             closure_sm: 0.0,
             amp_sm: 0.0,
             sm_coef: 1.0 - exp(-1.0 / (0.004 * fs)),
+        }
+    }
+
+    /// Enable before rendering, with the speaker's habitual pitch, not the score's first note.
+    pub fn enable_register(&mut self, modal_hz: f64) {
+        if modal_hz.is_finite() && modal_hz > 0.0 {
+            self.register = Some(Register {
+                modal_hz,
+                upper: 0.0,
+                light: 0.0,
+                sustain: 0.0,
+                oq: self.params.open_quotient,
+                sharp: self.params.closure_sharpness,
+                chink: self.params.chink,
+                motion: Drift::new(self.fs / 32.0, 3.5, 8191),
+                target: 0.0,
+                motion_sm: 0.0,
+            });
         }
     }
 
@@ -157,6 +216,9 @@ impl ParametricGlottis {
         if self.drift_counter <= 0 {
             self.drift_counter = 32;
             self.drift_value = self.drift.step();
+            if let Some(r) = &mut self.register {
+                r.target = clamp(r.motion.step(), -2.0, 2.0);
+            }
             self.vib_phase += ((p.vibrato_rate * 32.0) / self.fs) * (1.0 + 0.04 * self.drift_value);
             if self.vib_phase > 1.0 {
                 self.vib_phase -= 1.0;
@@ -168,6 +230,13 @@ impl ParametricGlottis {
         // fry pulls the rate down toward ~45 Hz
         if p.fry > 0.0 {
             f0 = f0 * (1.0 - p.fry) + js_min(f0, 48.0) * p.fry;
+        }
+        let mut contact = 0.0;
+        if let Some(r) = &mut self.register {
+            let drive = smoothstep(self.threshold, self.threshold * 3.6, self.dp_sm);
+            contact = r.step(&p, self.sm_coef, drive, self.voicing_sm);
+            // Keep the long sung notes centred while allowing a pressure-dependent onset.
+            f0 *= 1.0 + (0.008 - 0.005 * r.light) * contact;
         }
         self.f0_now = f0;
 
@@ -196,9 +265,11 @@ impl ParametricGlottis {
                 chaos_p = 0.45 * p.chaos * dev;
                 chaos_a = 1.1 * p.chaos * dev;
             }
-            self.cycle_period_scale = 1.0 + p.jitter * self.rng.gauss() + p.diplophonia * 0.08 * alt + chaos_p;
+            // Some of the perturbation now spans several cycles.
+            let white = self.register.as_ref().map_or(1.0, |r| 0.74 - 0.26 * r.light);
+            self.cycle_period_scale = 1.0 + p.jitter * white * self.rng.gauss() + p.diplophonia * 0.08 * alt + chaos_p;
             self.cycle_period_scale = clamp(self.cycle_period_scale, 0.55, 1.8);
-            self.cycle_amp = js_max(0.12, 1.0 + p.shimmer * self.rng.gauss() - p.diplophonia * 0.35 * (if alt > 0.0 { 1.0 } else { 0.0 }) + chaos_a);
+            self.cycle_amp = js_max(0.12, 1.0 + p.shimmer * white * self.rng.gauss() - p.diplophonia * 0.35 * (if alt > 0.0 { 1.0 } else { 0.0 }) + chaos_a);
         }
 
         // pulse shape within the cycle
@@ -208,7 +279,31 @@ impl ParametricGlottis {
         if p.fry > 0.0 {
             oq = oq * (1.0 - p.fry) + 0.28 * p.fry;
         }
-        let mut pulse = shape(self.phase, oq, p.skew, p.closure_sharpness);
+        let mut excursion = 1.0;
+        let mut gap = 0.0;
+        let mut skew = p.skew;
+        let mut sharp = p.closure_sharpness;
+        if let Some(r) = &mut self.register {
+            // Smooth control-rate changes *before* evaluating the pulse. Even a
+            // small step during closure radiates a click in the flow derivative.
+            r.oq += self.sm_coef * (oq - r.oq);
+            r.sharp += self.sm_coef * (sharp - r.sharp);
+            r.chink += self.sm_coef * (p.chink - r.chink);
+            // Ease contact and excursion on a held vowel. Keep the score pitch.
+            let release = smoothstep(0.40, 0.96, r.sustain) * (1.0 - p.fry);
+            let contact = contact - 1.05 * release;
+            let open = r.oq + r.upper * 0.34 * js_max(0.0, 0.86 - r.oq);
+            oq = clamp(open - 0.04 * contact, 0.25, 0.98);
+            skew += 0.028 * contact - 0.038 * r.light;
+            let edge = clamp(r.sharp + 0.105 * contact, 0.0, 1.0) * (1.0 - 0.45 * r.light);
+            sharp = clamp(edge + 0.18 * (1.0 - r.light) * self.voicing_sm, 0.0, 1.0);
+            excursion += 0.14 * contact - 0.16 * release;
+            // The posterior gap narrows with firmer contact. Leave the static
+            // abduction and its voicing threshold alone during stops and /h/.
+            let leak = clamp(0.58 - 0.82 * contact + 0.36 * r.light, -0.25, 2.0);
+            gap = r.chink * leak * self.voicing_sm;
+        }
+        let mut pulse = shape(self.phase, oq, skew, sharp);
         if p.fry > 0.3 {
             // second, weaker pulse shortly after the first (double pulsing typical of fry)
             let ph2 = self.phase - 0.38;
@@ -221,8 +316,8 @@ impl ParametricGlottis {
         self.amp_sm += sc * (p.amplitude * effort_scale - self.amp_sm);
         self.closure_sm += sc * (p.closure - self.closure_sm);
         self.static_sm += sc * (p.abduction + p.chink - self.static_sm);
-        let vib = self.amp_sm * self.cycle_amp * self.voicing_sm * pulse;
-        let statics = self.static_sm * (1.0 - 0.92 * self.closure_sm);
+        let vib = self.amp_sm * self.cycle_amp * self.voicing_sm * pulse * excursion;
+        let statics = (self.static_sm + gap) * (1.0 - 0.92 * self.closure_sm);
         let a = js_max(0.0, vib + statics);
         self.area = a;
         a
@@ -234,7 +329,9 @@ impl ParametricGlottis {
 
     /// How many of the smoothed values are denormal (for tests: none should be).
     pub fn denormal_states(&self) -> usize {
-        [self.dp_sm, self.voicing_sm, self.amp_sm, self.closure_sm, self.static_sm].iter().filter(|x| crate::airway::network::is_denormal(**x)).count()
+        let base = [self.dp_sm, self.voicing_sm, self.amp_sm, self.closure_sm, self.static_sm];
+        let extra = self.register.iter().flat_map(|r| [r.upper, r.light, r.sustain, r.oq, r.sharp, r.chink, r.motion_sm]);
+        base.into_iter().chain(extra).filter(|x| crate::airway::network::is_denormal(*x)).count()
     }
 
     /// Zero the smoothed values that have decayed to nothing (see `AirwayNetwork::flush_tiny`):
@@ -247,6 +344,15 @@ impl ParametricGlottis {
         tiny(&mut self.amp_sm);
         tiny(&mut self.closure_sm);
         tiny(&mut self.static_sm);
+        if let Some(r) = &mut self.register {
+            tiny(&mut r.upper);
+            tiny(&mut r.light);
+            tiny(&mut r.sustain);
+            tiny(&mut r.oq);
+            tiny(&mut r.sharp);
+            tiny(&mut r.chink);
+            tiny(&mut r.motion_sm);
+        }
     }
 }
 
