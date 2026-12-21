@@ -562,3 +562,53 @@ nav [role="tab"][aria-selected="true"] {
 #practice-options:not([hidden]) { display:inline-flex; gap:4px; }
 #practice-result { color:#f1d79a; }
 .listening #tts-analysis, .listening #lesson-clue, .listening .lesson-choices { display:none; }
+
+/* Anthem rehearsal */
+#song-work { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); }
+#song-work .composer { padding:clamp(19px,3vw,30px); min-width:0; }
+.song-kicker { font-size:13px; color:var(--mint); font-weight:650; }
+#song-work .composer h2 { margin:3px 0; font-size:32px; letter-spacing:-1px; }
+.song-credit { color:var(--muted); margin:0 0 18px; font-size:14px; }
+.song-settings,.song-row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.song-settings label { display:flex; align-items:center; flex-direction:row; gap:7px; font-size:14px; }
+.song-settings select { width:auto; }
+#song-vibrato { width:17px; height:17px; margin:0; padding:0; }
+.song-settings label { white-space:nowrap; }
+#song-panel input { accent-color:var(--mint); }
+#song-panel a { font-size:13px; color:var(--mint); text-underline-offset:4px; }
+#song-work .transport { flex-wrap:wrap; margin-top:14px; align-items:center; }
+#song-status { min-height:24px; font-size:13px; }
+#song-lines { display:grid; gap:4px; }
+#song-lines button { display:flex; align-items:baseline; gap:12px; text-align:left; font-size:clamp(14px,1.5vw,16px); padding:11px 9px; letter-spacing:-.04em; border-color:transparent; color:var(--muted); background:transparent; word-break:keep-all; }
+#song-lines small { flex:none; font-size:12px; color:#95aaa9; }
+#song-lines button:hover { background:#182f38; }
+#song-lines button[aria-pressed=true] { background:#163337; border-color:#346961; color:#fff; }
+#song-lines button[aria-pressed=true] small { color:var(--mint); }
+#song-lines .sung { background:var(--mint); color:#051719; border-radius:3px; box-shadow:0 0 0 2px var(--mint); }
+#song-work figure { display:flex; flex-direction:column; }
+#song-head { height:clamp(265px,38vh,375px); flex:auto; background:radial-gradient(circle,#1e343f 1px,transparent 1px) center/22px 22px; }
+#song-readout { display:flex; gap:16px; align-items:center; padding:15px 20px; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+#song-syllable { color:var(--mint); font-size:36px; min-width:38px; text-align:center; }
+#song-flow,#song-phase { color:var(--muted); font-size:13px; }
+.song-score { background:#101e28; border:1px solid var(--line); padding:20px; border-radius:14px; }
+.song-row h2 { font-size:17px; margin:0; }
+#song-time { font-variant-numeric:tabular-nums; color:var(--mint); }
+#song-notes { margin-top:14px; height:145px; cursor:pointer; }
+#song-seek { width:100%; margin:12px 0; }
+.song-row b { color:var(--mint); }
+.song-row i { color:#ffb67c; }
+.song-score p { margin-bottom:0; }
+@media(max-width:760px){
+ #song-work { grid-template-columns:minmax(0,1fr); }
+ #song-head {height:245px}
+ #song-work .mouth-stage {border:0;border-top:1px solid var(--line)}
+ .song-score {padding:14px}
+ #song-lines button {font-size:14px;padding:8px 4px;gap:8px}
+ #song-readout {padding:12px;gap:10px}
+}
+@media(max-width:365px){
+ nav [role=tab] {font-size:12px;padding:10px 4px}
+ #song-work .composer {padding:13px}
+ #song-lines button {font-size:13px}
+ .song-settings label {font-size:13px;gap:4px}
+}

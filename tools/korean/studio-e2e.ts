@@ -25,7 +25,7 @@ try {
     });
     await page.goto(url);
     await page.locator("#tts-start:enabled").waitFor();
-    assert.equal(await page.getByRole("tab").count(), 3);
+    assert.equal(await page.getByRole("tab").count(), 4);
     assert.equal(await page.locator("#studio-fortis").count(), 0);
     // A changing flow number alone does not prove the particles reach the canvas.
     const particleInk = await page
@@ -342,6 +342,30 @@ try {
       assert.ok(await page.locator("#tts-analysis").isHidden());
       await page.locator("[data-answer=melody]").click();
       assert.ok(await page.locator("#tts-analysis").isVisible());
+      await page.locator("#song").click();
+      await page.locator("#song-panel:visible").waitFor();
+      assert.equal(await page.locator("#song-lines button").count(), 4);
+      const sing = page.locator("#song-play");
+      await sing.click();
+      await page.locator("#song-play", { hasText: "일시정지" }).waitFor();
+      await page.waitForFunction(
+        "Number(document.querySelector('#song-seek').value) > 0.5",
+      );
+      await sing.click();
+      const time = await page.locator("#song-seek").inputValue();
+      await page.waitForTimeout(150);
+      assert.equal(await page.locator("#song-seek").inputValue(), time);
+      await page.locator("#song-voice").selectOption("female");
+      await page.locator("#song-vibrato").uncheck();
+      await page.locator("#song-lines button").nth(2).click();
+      assert.match(await page.locator("#song-bar").innerText(), /9–12/);
+      assert.equal(await page.locator("#song-syllable").innerText(), "무");
+      await page.locator("#tts").click();
+      await page.locator("#tts-panel:visible").waitFor();
+      await page.locator("#song").click();
+      await page.locator("#song-panel:visible").waitFor();
+      assert.equal(await sing.innerText(), "계속 듣기");
+      assert.ok(await page.locator("#song-save").isHidden());
     }
     assert.deepEqual(errors, []);
     await page.close();

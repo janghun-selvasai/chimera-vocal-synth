@@ -30,18 +30,19 @@ async function main() {
   await initChimera(
     packed ? Uint8Array.from(atob(packed), (c) => c.charCodeAt(0)) : undefined,
   );
-  const [{ setupStudio }, { setupSpeakers }] = await Promise.all([
-    import("./studio.ts"),
-    import("./speakers.ts"),
-  ]);
+  const [{ setupStudio }, { setupSpeakers }, { setupSong }] = await Promise.all(
+    [import("./studio.ts"), import("./speakers.ts"), import("./song.ts")],
+  );
   const studio = setupStudio();
   let speakers: ReturnType<typeof setupSpeakers> | undefined;
+  let song: ReturnType<typeof setupSong> | undefined;
   const tabs = Array.from(
     document.querySelectorAll<HTMLButtonElement>('nav [role="tab"]'),
   );
   function select(id: string) {
     studio.stop();
     speakers?.leave();
+    song?.leave();
     for (const tab of tabs) {
       const selected = tab.id === id;
       tab.setAttribute("aria-selected", String(selected));
@@ -49,7 +50,10 @@ async function main() {
       get(tab.getAttribute("aria-controls")!).hidden = !selected;
     }
     get("status").hidden = true;
-    if (id === "speakers") {
+    if (id === "song") {
+      song ??= setupSong();
+      song.show();
+    } else if (id === "speakers") {
       speakers ??= setupSpeakers();
       speakers.show();
     } else studio.show(id === "prepare" ? "prepare" : "tts");

@@ -59,6 +59,7 @@
         >
           음색 비교
         </button>
+        <button id="song" role="tab" aria-selected="false" aria-controls="song-panel" tabindex="-1">노래</button>
       </nav>
       <p id="status" role="status">음성 엔진을 여는 중…</p>
       <section id="tts-panel" role="tabpanel" aria-labelledby="tts">
@@ -101,7 +102,7 @@
                 <button type="button" data-lesson="melody">선율</button>
                 <button type="button" data-lesson="vibrato">비브라토</button>
               </div>
-              <p class="lesson-note">같은 화자 설정을 씁니다. 노래는 108 BPM에 맞춰 모음을 길게 유지합니다.</p>
+              <p class="lesson-note">말할 때는 구절에 따라 숨과 성대의 힘이 달라집니다. 노래할 때는 같은 음색에서 지속 발성으로 바꾸고 108 BPM에 맞춰 모음을 길게 유지합니다.</p>
               <details id="practice">
                 <summary>귀로 맞혀 보기</summary>
                 <p>다른 문장을 입력하고 소리만 듣고 골라 보세요. 마지막 모음이 일정한가요, 떨리나요?</p>
@@ -336,6 +337,52 @@
           F0는 성대의 초당 진동수, F1·F2는 성도의 첫 두 공명 주파수입니다.
           세 프리셋의 성대가 함께 진동하는 모음 중앙 부근을 측정합니다. 공통 유성 구간이 없으면 모음의 중간 시점을 씁니다.
         </p>
+      </section>
+      <section id="song-panel" role="tabpanel" aria-labelledby="song" hidden>
+        <div class="studio" id="song-work">
+          <div class="composer">
+            <div class="song-kicker">1절과 후렴 · 4/4 · 80 BPM</div>
+            <h2>애국가</h2>
+            <p class="song-credit">안익태 작곡 · CHIMERA 무반주 독창</p>
+            <div class="song-settings">
+              <label>노래 음색
+                <select id="song-voice">
+                  <option value="male">성인 남성</option>
+                  <option value="female">성인 여성</option>
+                  <option value="child">아동</option>
+                </select>
+              </label>
+              <label><input id="song-vibrato" type="checkbox" checked /> 비브라토</label>
+            </div>
+            <div class="transport">
+              <button class="primary" id="song-play">노래 시작</button>
+              <button id="song-reset">처음으로</button>
+              <a id="song-save" hidden>WAV 저장</a>
+            </div>
+            <p role="status" class="run-status" id="song-status">가사를 누르면 그 줄부터 부릅니다.</p>
+            <div id="song-lines" aria-label="가사 줄 선택"></div>
+          </div>
+          <figure class="mouth-stage">
+            <figcaption><h2>노래하는 성도</h2><span id="song-phase">발성 준비</span></figcaption>
+            <canvas id="song-head" aria-label="노래하는 동안의 성도 단면과 기류"></canvas>
+            <div id="song-readout">
+              <strong id="song-syllable">동</strong>
+              <div><span id="song-note"></span><br /><span id="song-flow"></span></div>
+            </div>
+          </figure>
+        </div>
+        <section class="song-score">
+          <div class="song-row"><h2 id="song-bar">1–4마디</h2>
+            <span id="song-time"></span>
+          </div>
+          <canvas id="song-notes" aria-label="현재 네 마디의 목표 음표와 모델 성대 진동. 눌러 이동"></canvas>
+          <input type="range" min="0" step="0.01" value="0" id="song-seek" aria-label="애국가 전체 재생 위치" />
+          <div class="song-row caption">
+            <span><b>━</b> 악보 목표　<i>━</i> 모델 성대 진동</span>
+            <a href="https://www.mois.go.kr/chd/sub/a05/story/screen.do" target="_blank" rel="noopener noreferrer">행정안전부 악보 ↗</a>
+          </div>
+          <p class="caption">후렴의 ‘무’를 들어 보세요. 입술이 한 번 열리고, ㅜ를 유지한 채 음높이가 바뀝니다. 비브라토를 끄고 같은 줄과 비교해 보세요.</p>
+        </section>
       </section>
     </main>
     <script type="module" src="/src/korean/lab.ts"></script>
