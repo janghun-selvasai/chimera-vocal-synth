@@ -7,6 +7,7 @@ import {
   type Syllable,
 } from "../wasm/engine.ts";
 import type { BodyName } from "../worklet/protocol.ts";
+import { connectSpeech, phraseVoice } from "./connected.ts";
 
 export type LessonMode =
   "text" | "statement" | "question" | "level" | "melody" | "vibrato";
@@ -22,6 +23,7 @@ export interface LessonSyllable {
 export interface Lesson {
   mode: LessonMode;
   syllables: LessonSyllable[];
+  conversational?: boolean;
 }
 
 type Group = [Phrase, Syllable[]];
@@ -75,6 +77,12 @@ function speechScore(groups: Group[], options: PlanOptions, voice: BodyName) {
       second.targets.f0 *= 2 ** (2 / 12);
     offset += syllables.length;
   }
+  connectSpeech(plan);
+  phraseVoice(
+    plan,
+    voice,
+    options.f0 ?? call<{ f0: number }>("koSpeaker", { body: voice }).f0,
+  );
   return plan;
 }
 
@@ -135,6 +143,8 @@ export function lessonPlan(
     }
   }
   const score = music ? plan : speechScore(groups, options, voice);
+  lesson.conversational =
+    !music && groups.some(([, syllables]) => syllables.length >= 3);
   if (
     index !== score.segments.length ||
     !lesson.syllables.every((s) => score.segments[s.nucleus]?.kind === "vowel")

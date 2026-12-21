@@ -88,13 +88,14 @@ export interface ReferenceControls {
 }
 
 export async function synthesize(
-  text: string,
+  text: string | Plan,
   prepare: boolean,
   signal: AbortSignal,
   voice: BodyName = "male",
   reference?: ReferenceControls,
   condition: "clear" | "adducted" | "studio" = "clear",
   lessonRequest?: { mode: LessonMode },
+  onProgress?: (partial: Utterance, readySamples: number) => void,
 ): Promise<Utterance> {
   const body = reference?.body ?? PRESETS[voice];
   const profile = call<VoiceSource>("koSpeaker", { body: voice });
@@ -102,7 +103,8 @@ export async function synthesize(
   const options = { body, t0: prepare ? 0.3 : 0.08, f0 };
   let original: Plan;
   let lesson: Lesson | undefined;
-  if (lessonRequest) {
+  if (typeof text !== "string") original = text;
+  else if (lessonRequest) {
     const result = lessonPlan(text, voice, options, lessonRequest.mode);
     original = result.score;
     lesson = result.lesson;
@@ -146,6 +148,14 @@ export async function synthesize(
     ).fill(NaN);
     source[0] = f0;
     source[2] = profile.pressure;
+    // Use the engine's own cycle variation, leak and tension controls.
+    // Isolated contrasts and sustained song keep the calibrated source.
+    if (lesson?.conversational) {
+      source[3] = 0.21; // breathiness
+      source[4] = voice === "male" ? 0.55 : 0.48; // tension
+      source[6] = 0.21; // roughness
+      source[9] = 11; // drift
+    }
     source[11] = reference?.brightness ?? profile.brightness;
     x.engine_set_source(h);
     const count = writeGestures(
@@ -173,19 +183,7 @@ export async function synthesize(
       return { ...frame, type: "telemetry", body, load: 0, beatStep: -1 };
     };
     const frames = [readFrame()];
-    let lastYield = performance.now();
-    for (let i = 0; i < samples.length; i += STRIDE) {
-      const size = Math.min(STRIDE, samples.length - i);
-      const p = x.engine_render(h, size);
-      samples.set(new Float32Array(x.memory.buffer, p, size), i);
-      frames.push(readFrame());
-      if (performance.now() - lastYield > 14) {
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        signal.throwIfAborted();
-        lastYield = performance.now();
-      }
-    }
-    return {
+    const take: Utterance = {
       samples,
       lesson,
       rate: RATE,
@@ -199,6 +197,20 @@ export async function synthesize(
         end: s.t1 - timeOffset,
       })),
     };
+    let lastYield = performance.now();
+    for (let i = 0; i < samples.length; i += STRIDE) {
+      const size = Math.min(STRIDE, samples.length - i);
+      const p = x.engine_render(h, size);
+      samples.set(new Float32Array(x.memory.buffer, p, size), i);
+      frames.push(readFrame());
+      if (performance.now() - lastYield > 14) {
+        onProgress?.(take, i + size);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        signal.throwIfAborted();
+        lastYield = performance.now();
+      }
+    }
+    return take;
   } finally {
     x.engine_free(h);
   }
