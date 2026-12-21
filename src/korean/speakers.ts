@@ -77,11 +77,25 @@ export function setupSpeakers() {
     });
   }
 
+  // An aspirated consonant can keep the first half of a planned vowel
+  // voiceless. Use a common in-vowel frame so all three cards align.
+  function comparisonTime(index: number) {
+    const { start, end } = takes[0].segments[index];
+    const middle = (start + end) / 2;
+    let closest: number | undefined;
+    for (let k = Math.ceil(start * 100); k / 100 < end; k++) {
+      if (!takes.every(take => take.frames[k]?.t.voicing > 0.35)) continue;
+      if (closest === undefined || Math.abs(k / 100 - middle) < Math.abs(closest - middle))
+        closest = k / 100;
+    }
+    return closest ?? middle;
+  }
+
   function measure() {
     const segmentIndex = Number(vowel.value);
+    const time = comparisonTime(segmentIndex);
     const readings = cards.map(({ card, stage }, i) => {
-      const seg = takes[i].segments[segmentIndex];
-      const { pose, telemetry: { t } } = playbackAt(takes[i], (seg.start + seg.end) / 2);
+      const { pose, telemetry: { t } } = playbackAt(takes[i], time);
       const [f1, f2] = stage.formantsAt(pose);
       const length = t.phLen + t.orLen;
       const write = (selector: string, value: string) => {
@@ -109,8 +123,7 @@ export function setupSpeakers() {
       Math.abs(delta).toFixed(1) + (delta >= 0 ? " cm 짧습니다." : " cm 깁니다.") +
       (female.hz && male.hz ? " 성대는 초당 " + Math.round(Math.abs(hz)) +
         (hz >= 0 ? "번 더 진동합니다." : "번 덜 진동합니다.") : "");
-    const seg = takes[0].segments[segmentIndex];
-    draw((seg.start + seg.end) / 2);
+    draw(time);
   }
 
   async function listen(index: number) {
@@ -170,13 +183,13 @@ export function setupSpeakers() {
       const rendered = [];
       for (const [id, name] of voices) {
         status.textContent = name + " 음성을 합성하는 중…";
-        rendered.push(await synthesize(text, false, controller.signal, id, undefined, STUDIO_CONDITION));
+        rendered.push(await synthesize(text, false, controller.signal, id, undefined, STUDIO_CONDITION, { mode: "text" }));
       }
       controller.signal.throwIfAborted();
       takes = rendered;
       const options = takes[0].segments.flatMap((s, i) => {
         if (s.kind !== "vowel") return [];
-        return [new Option("/" + s.ipa + "/ · " + ((s.start + s.end) / 2).toFixed(2) + "초", String(i))];
+        return [new Option("/" + s.ipa + "/ · " + comparisonTime(i).toFixed(2) + "초", String(i))];
       });
       vowel.replaceChildren(...options);
       seek.max = String(duration());
@@ -192,7 +205,7 @@ export function setupSpeakers() {
 
   byId<HTMLFormElement>("speaker-form").onsubmit = e => { e.preventDefault(); void build(); };
   field.oninput = () => { clear(); status.textContent = "비교하기를 눌러 새 문장을 합성하세요."; };
-  vowel.onchange = () => { stop(); playOffset = 0; measure(); status.textContent = "선택한 모음의 중간 시점"; };
+  vowel.onchange = () => { stop(); playOffset = 0; measure(); status.textContent = "선택한 모음의 공통 측정 시점"; };
   seek.oninput = () => {
     stop();
     playOffset = Number(seek.value);

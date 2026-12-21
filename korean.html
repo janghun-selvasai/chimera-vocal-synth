@@ -4,15 +4,33 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#0b1820" />
-    <title>CHIMERA · 한국어 발화 실험실</title>
+    <title>CHIMERA · 말과 노래의 원리</title>
+    <meta name="description" content="직접 쓴 한글 문장을 말하고 노래하는 물리 음성합성 실험실. 혀와 입술, 성대의 움직임과 소리의 높낮이를 함께 살펴보세요." />
+    <link rel="canonical" href="https://chimera.huny.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:site_name" content="CHIMERA" />
+    <meta property="og:title" content="CHIMERA · 말과 노래의 원리" />
+    <meta property="og:description" content="내가 쓴 문장이 노래가 되는 순간. 소리를 들으며 혀와 입술, 성대와 공기의 움직임을 관찰해 보세요." />
+    <meta property="og:url" content="https://chimera.huny.dev/" />
+    <meta property="og:image" content="https://chimera.huny.dev/voice-lab-ko.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="바람이 불어요를 노래할 때의 성도 단면과 음높이 곡선" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="CHIMERA · 말과 노래의 원리" />
+    <meta name="twitter:description" content="한 문장을 말하고 노래하며 혀와 입술, 성대의 움직임을 관찰하세요." />
+    <meta name="twitter:image" content="https://chimera.huny.dev/voice-lab-ko.png" />
+    <meta name="twitter:image:alt" content="바람이 불어요의 성도 단면과 음높이 곡선" />
     <link rel="stylesheet" href="/src/korean/lab.css" />
   </head>
   <body>
     <audio id="word-audio" hidden preload="auto"></audio>
     <main>
       <header class="mast">
-        <div class="brand">CHIMERA <span>/ SPEAK</span></div>
-        <h1>한국어 발화 실험실</h1>
+        <div class="brand">CHIMERA <span>/ SPEAK + SING</span></div>
+        <h1>말과 노래의 원리</h1>
       </header>
       <nav role="tablist" aria-label="실험 모드">
         <button
@@ -53,9 +71,9 @@
               maxlength="280"
               spellcheck="false"
             >
-불, 풀, 뿔. 같이 먹어?</textarea>
+바람이 불어요.</textarea>
             <div class="suggestions" aria-label="예시 문장">
-              <button type="button">불, 풀, 뿔.</button
+              <button type="button">바람이 불어요.</button><button type="button">불, 풀, 뿔.</button
               ><button type="button">겉옷을 입어.</button
               ><button type="button">같이 국물을 먹어.</button
               ><button type="button">살과 쌀이 달라요.</button>
@@ -73,6 +91,28 @@
               ><button type="button" class="stop" disabled>정지</button>
             </div>
             <p role="status" class="run-status" id="tts-status"></p>
+            <section class="lesson" aria-label="말에서 노래로">
+              <h2>말에서 노래로</h2>
+              <p id="lesson-clue">마지막 음절을 질문처럼 읽으면 어떤 소리가 날까요? 아래에서 골라 들어보세요.</p>
+              <div class="lesson-choices">
+                <button type="button" data-lesson="statement">평서문</button>
+                <button type="button" data-lesson="question">의문문</button>
+                <button type="button" data-lesson="level">한 음</button>
+                <button type="button" data-lesson="melody">선율</button>
+                <button type="button" data-lesson="vibrato">비브라토</button>
+              </div>
+              <p class="lesson-note">같은 화자 설정을 씁니다. 노래는 108 BPM에 맞춰 모음을 길게 유지합니다.</p>
+              <details id="practice">
+                <summary>귀로 맞혀 보기</summary>
+                <p>다른 문장을 입력하고 소리만 듣고 골라 보세요. 마지막 모음이 일정한가요, 떨리나요?</p>
+                <button type="button" id="practice-start">문제 듣기</button>
+                <div id="practice-options" hidden>
+                  <button type="button" data-answer="melody">일정해요</button>
+                  <button type="button" data-answer="vibrato">떨려요</button>
+                </div>
+                <p id="practice-result" role="status"></p>
+              </details>
+            </section>
           </form>
           <figure id="mouth-stage" class="mouth-stage">
             <figcaption>
@@ -102,6 +142,15 @@
                 <i></i>
               </div>
             </div>
+            <div id="syllable-tools" hidden>
+              <div class="unit-row">
+                <label>음절 선택<select id="lesson-unit"></select></label>
+                <button id="unit-play">선택 듣기</button>
+                <label><input type="checkbox" id="unit-loop" />반복</label>
+              </div>
+              <output id="unit-plan"></output>
+              <p id="unit-phase"></p>
+            </div>
           </figure>
         </div>
         <div class="analysis-grid" id="tts-analysis">
@@ -110,6 +159,7 @@
               <h2>발화 시간축</h2>
               <output id="clock">0.000 s</output>
             </div>
+            <div class="lesson-key"><span>출력 F0 추정</span><span id="note-key" hidden>악보 목표</span><output id="hz-read"></output></div>
             <canvas
               id="time"
               aria-label="출력 파형, 기본주파수, 음소 구간. 클릭해 이동"
@@ -157,6 +207,7 @@
                 ><small>cm³/s</small>
               </div>
             </div>
+            <p class="caption" id="pose-read"></p>
             <h3>성문 면적 <small>cm²</small></h3>
             <canvas id="fold" aria-label="현재 시각의 성문 면적 파형"></canvas>
             <p id="foldNote" class="caption"></p>
@@ -283,7 +334,7 @@
         <div id="speaker-cards"></div>
         <p class="caption" id="speaker-note" hidden>
           F0는 성대의 초당 진동수, F1·F2는 성도의 첫 두 공명 주파수입니다.
-          수치는 선택한 모음의 중간 시점에서 측정합니다.
+          세 프리셋의 성대가 함께 진동하는 모음 중앙 부근을 측정합니다. 공통 유성 구간이 없으면 모음의 중간 시점을 씁니다.
         </p>
       </section>
     </main>

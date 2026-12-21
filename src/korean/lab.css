@@ -528,3 +528,37 @@ nav [role="tab"][aria-selected="true"] {
 @media (max-width:760px) { .analysis-grid {grid-template-columns:1fr;} }
 #film-effect { color:#d6e9e6; font-size:14px; margin:0 0 7px; }
 #film-effect:empty, #film-reading:empty { display:none; }
+.lesson { border-top:1px solid var(--line); padding-top:16px; margin-top:8px; }
+.lesson h2 { font-size:17px; margin:0 0 5px; }
+.lesson p, #unit-phase, #unit-plan { font-size:13px; margin:5px 0; }
+.lesson-choices { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
+.lesson-choices button { padding:7px 10px; }
+.lesson-choices button[aria-pressed="true"] { background:#cdbbff; color:#211634; border-color:#cdbbff; }
+.lesson .lesson-note { color:#9fadb9; font-size:12px; }
+.lesson-key, .unit-row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:13px; }
+.lesson-key { margin:10px 0 6px; color:#ffbc82; }
+.lesson-key span::before { content:""; display:inline-block; width:17px; border-top:2px solid; margin:0 5px 3px 0; }
+#note-key { color:#cdbbff; }
+#note-key::before { border-top-style:dashed; }
+#hz-read { margin-left:auto; font-variant-numeric:tabular-nums; }
+#time { height:197px; }
+#syllable-tools { padding:16px 20px; border-top:1px solid var(--line); }
+#prepare-panel #syllable-tools, .listening #syllable-tools { display:none; }
+#syllable-tools button { font-size:13px; }
+#tts-work .mouth-stage { display:flex; flex-direction:column; }
+#tts-work .stage-footer { margin-top:auto; }
+#tts-work #live-head { flex:1 1 auto; min-height:245px; }
+.unit-row { gap:8px; margin-bottom:8px; }
+.unit-row label { flex-direction:row; align-items:center; }
+.unit-row select { min-width:0; max-width:116px; }
+.unit-row input { accent-color:var(--mint); }
+#unit-plan { color:var(--mint); }
+#pose-read { line-height:1.65; }
+@media (min-width:691px) { #tts-work #live-head { height:clamp(335px,45vh,455px); } }
+@media (max-width:450px) { .lesson-choices button { font-size:13px; padding:7px 8px; } }
+#practice { margin-top:12px; font-size:13px; }
+#practice summary { cursor:pointer; color:var(--mint); }
+#practice button { font-size:13px; margin:4px 0; }
+#practice-options:not([hidden]) { display:inline-flex; gap:4px; }
+#practice-result { color:#f1d79a; }
+.listening #tts-analysis, .listening #lesson-clue, .listening .lesson-choices { display:none; }

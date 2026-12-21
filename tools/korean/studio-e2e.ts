@@ -296,6 +296,53 @@ try {
     await page.waitForFunction("(" + rms.toString() + ")() > 0.002");
     await page.locator("#tts").click();
     await page.waitForFunction("window.probe.context.state === 'closed'");
+    if (reducedMotion === "no-preference") {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const input = page.locator("#tts-input");
+      const units = page.locator("#lesson-unit");
+      const finish = () =>
+        page.locator("#tts-status", { hasText: "재생 완료" }).waitFor();
+      await input.fill("나비가 날아가요.");
+      await page.locator("#tts-start").click();
+      await finish();
+      assert.equal(await units.locator("option").count(), 8);
+      await units.selectOption("6");
+      for (const mode of [
+        "statement",
+        "question",
+        "level",
+        "melody",
+        "vibrato",
+      ]) {
+        await page.locator(`[data-lesson=${mode}]`).click();
+        await finish();
+        assert.equal(await units.inputValue(), "6");
+        assert.match(await page.locator("#unit-plan").innerText(), /요/);
+        assert.equal(
+          await page.locator("#note-key").isVisible(),
+          !["statement", "question"].includes(mode),
+        );
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth + 1,
+          ),
+        );
+      }
+      await input.fill("옷 안. 옷, 안.");
+      await page.locator("[data-lesson=melody]").click();
+      await finish();
+      assert.equal(
+        await page.locator("#live-phones").textContent(),
+        "odanotan",
+      );
+      await input.fill("새가 날아요.");
+      await page.locator("#practice summary").click();
+      await page.locator("#practice-start").click();
+      await finish();
+      assert.ok(await page.locator("#tts-analysis").isHidden());
+      await page.locator("[data-answer=melody]").click();
+      assert.ok(await page.locator("#tts-analysis").isVisible());
+    }
     assert.deepEqual(errors, []);
     await page.close();
   }

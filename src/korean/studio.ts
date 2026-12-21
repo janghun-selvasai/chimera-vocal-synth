@@ -19,6 +19,7 @@ import {
 } from "./poseGuide.ts";
 import { speechUrl } from "./speechAudio.ts";
 import { openManual } from "./manual.ts";
+import type { LessonMode } from "./lesson.ts";
 import { utteranceView } from "./utteranceView.ts";
 
 export type StudioMode = "tts" | "prepare";
@@ -93,6 +94,13 @@ export function setupStudio() {
     () => void resume(),
     (f) => stage.lipArea(VoiceModel.articFromArray(f.t.artic)),
   );
+  let answer: LessonMode | undefined;
+  function resetPractice() {
+    answer = undefined;
+    el("tts-panel").classList.remove("listening");
+    el("practice-options").hidden = true;
+    el("practice-result").textContent = "";
+  }
   const length = (take: Utterance) => take.samples.length / take.rate;
 
   function draw(
@@ -134,6 +142,7 @@ export function setupStudio() {
   }
   function idle() {
     stop();
+    resetPractice();
     stage.resetTrails();
     status().textContent = "";
     title.textContent = "대기";
@@ -176,7 +185,14 @@ export function setupStudio() {
     title.textContent = "구간 확인";
     status().textContent = "선택한 시각의 성도와 성대입니다.";
   }
-  function play(take: Utterance, active: AbortSignal, offset = 0) {
+  function play(
+    take: Utterance,
+    active: AbortSignal,
+    offset = 0,
+    unit?: { start: number; end: number; repeat: boolean },
+  ) {
+    const until = unit?.end ?? length(take);
+    if (unit) offset = unit.start;
     active.throwIfAborted();
     symbols(take);
     stage.film = null;
@@ -191,7 +207,7 @@ export function setupStudio() {
     }
     function finish() {
       cancelAnimationFrame(raf);
-      snapshot(take, length(take));
+      snapshot(take, unit ? Math.max(offset, until - 0.001) : until);
       job = undefined;
       stopButton().disabled = true;
       title.textContent = "완료";
@@ -220,21 +236,33 @@ export function setupStudio() {
     }
     const node = ctx!.createBufferSource();
     node.buffer = buffer;
-    node.connect(ctx!.destination);
+    if (unit) {
+      const fade = ctx!.createGain();
+      const now = ctx!.currentTime;
+      const end = now + (until - offset);
+      fade.gain.setValueAtTime(0, now);
+      fade.gain.linearRampToValueAtTime(1, now + 0.005);
+      fade.gain.setValueAtTime(1, end - 0.005);
+      fade.gain.linearRampToValueAtTime(0, end);
+      node.connect(fade).connect(ctx!.destination);
+    } else node.connect(ctx!.destination);
     source = node;
     const began = ctx!.currentTime - offset;
     const tick = () => {
       if (source !== node) return;
-      paint(Math.min(length(take), Math.max(offset, ctx!.currentTime - began)));
+      paint(Math.min(until, Math.max(offset, ctx!.currentTime - began)));
       raf = requestAnimationFrame(tick);
     };
     node.onended = () => {
       if (source !== node) return;
       node.disconnect();
       source = undefined;
-      finish();
+      if (unit?.repeat && analysis.lesson.range()?.repeat && !active.aborted) {
+        cancelAnimationFrame(raf);
+        play(take, active, offset, unit);
+      } else finish();
     };
-    node.start(0, offset);
+    node.start(0, offset, until - offset);
     tick();
   }
   function failure(active: AbortSignal, e: unknown) {
@@ -242,14 +270,20 @@ export function setupStudio() {
     idle();
     status().textContent = e instanceof Error ? e.message : String(e);
   }
-  async function resume() {
+  async function resume(selected = false) {
     if (!ttsTake || mode !== "tts" || !ctx) return;
     stop();
     const active = (job = new AbortController());
     try {
       await ctx.resume();
       active.signal.throwIfAborted();
-      play(ttsTake, active.signal, position >= length(ttsTake) ? 0 : position);
+      const offset = selected || position >= length(ttsTake) ? 0 : position;
+      play(
+        ttsTake,
+        active.signal,
+        offset,
+        selected ? analysis.lesson.range() : undefined,
+      );
     } catch (e) {
       failure(active.signal, e);
     }
@@ -377,7 +411,7 @@ export function setupStudio() {
       inspect(position);
     }
   }
-  async function start() {
+  async function start(lessonMode: LessonMode = "text", practice = false) {
     idle();
     const active = (job = new AbortController()),
       signal = active.signal;
@@ -425,6 +459,11 @@ export function setupStudio() {
       stopButton().disabled = false;
       status().textContent = "음성을 합성하는 중…";
       title.textContent = "합성 중";
+      if (practice) {
+        el("tts-panel").classList.add("listening");
+        analysis.set();
+      }
+      if (mode === "tts") analysis.lesson.select(lessonMode);
       const [take] = await Promise.all([
         synthesize(
           text,
@@ -433,6 +472,7 @@ export function setupStudio() {
           voice(),
           undefined,
           STUDIO_CONDITION,
+          mode === "tts" ? { mode: lessonMode } : undefined,
         ),
         ready,
       ]);
@@ -440,7 +480,11 @@ export function setupStudio() {
       if (mode === "tts") {
         ttsTake = take;
         analysis.set(take);
-        play(take, signal);
+        if (practice) {
+          answer = lessonMode;
+          el("practice-options").hidden = false;
+        }
+        play(take, signal, 0, analysis.lesson.range());
       } else animate(take, signal);
     } catch (e) {
       failure(signal, e);
@@ -546,6 +590,38 @@ export function setupStudio() {
       };
     el<HTMLButtonElement>(id + "-start").disabled = false;
   }
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-lesson]",
+  ))
+    button.onclick = () => void start(button.dataset.lesson as LessonMode);
+  el("unit-play").onclick = () => void resume(true);
+  el("practice-start").onclick = () => {
+    if (answer) void resume(true);
+    else void start(Math.random() < 0.5 ? "melody" : "vibrato", true);
+  };
+  el<HTMLDetailsElement>("practice").ontoggle = () => {
+    if (
+      !el<HTMLDetailsElement>("practice").open &&
+      el("tts-panel").classList.contains("listening")
+    )
+      idle();
+  };
+  for (const choice of document.querySelectorAll<HTMLButtonElement>(
+    "[data-answer]",
+  ))
+    choice.onclick = () => {
+      if (!answer) return;
+      const correct = answer === choice.dataset.answer;
+      const detail =
+        answer === "vibrato"
+          ? "비브라토가 있는 선율입니다."
+          : "비브라토를 끈 선율입니다.";
+      resetPractice();
+      el("practice-result").textContent =
+        (correct ? "맞았어요. " : "다시 들어 보세요. ") +
+        detail +
+        " 시간축에서 마지막 음절의 주황색 선을 확인하세요.";
+    };
   voiceSelect.onchange = () => {
     ttsTake = undefined;
     analysis.set();

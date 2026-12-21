@@ -1,3 +1,5 @@
+import { lessonView } from "./lessonView.ts";
+import { VoiceModel } from "../ui/analysis.ts";
 import type { Utterance } from "./synthesize.ts";
 import type { TelemetryMessage } from "../worklet/protocol.ts";
 
@@ -79,6 +81,7 @@ export function utteranceView(
   resume: () => void,
   lipArea: (f: TelemetryMessage) => number,
 ) {
+  const lesson = lessonView(move);
   const time = el<HTMLCanvasElement>("time"),
     fold = el<HTMLCanvasElement>("fold");
   const seek = el<HTMLInputElement>("seek"),
@@ -136,22 +139,35 @@ export function utteranceView(
       }
       g.stroke();
       let upper = 100;
-      for (const { t } of take.frames)
-        if (t.voicing > 0.2) upper = Math.max(upper, t.f0);
+      for (const hz of lesson.pitch) upper = Math.max(upper, hz);
+      for (const s of take.lesson?.syllables ?? [])
+        upper = Math.max(upper, s.hz ?? 0);
       upper = 50 * Math.ceil(upper / 50);
       g.fillStyle = "#b6c8d4";
       g.fillText(upper + " Hz", 2, 74);
+      g.strokeStyle = "#bba5ff";
+      g.lineWidth = 1.5;
+      g.setLineDash([4, 3]);
+      for (const s of take.lesson?.syllables ?? []) {
+        if (!s.hz || s.beat === undefined || s.noteEnd === undefined) continue;
+        const y = 119 - (47 * s.hz) / upper;
+        g.beginPath();
+        g.moveTo(x(s.beat), y);
+        g.lineTo(x(s.noteEnd), y);
+        g.stroke();
+      }
+      g.setLineDash([]);
       g.strokeStyle = "#ffbc82";
       g.lineWidth = 2;
       g.beginPath();
       let pen = false;
-      take.frames.forEach(({ t }, i) => {
-        if (t.voicing <= 0.2 || t.f0 <= 0) {
+      lesson.pitch.forEach((hz, i) => {
+        if (!hz) {
           pen = false;
           return;
         }
         const px = x(Math.min(duration, i / 100)),
-          py = 119 - (47 * t.f0) / upper;
+          py = 119 - (47 * hz) / upper;
         if (pen) g.lineTo(px, py);
         else g.moveTo(px, py);
         pen = true;
@@ -170,6 +186,17 @@ export function utteranceView(
           g.fillStyle = "#eff6fa";
           g.fillText(label, (a + b - wide) / 2, 144);
           nextLabel = (a + b + wide) / 2 + 2;
+        }
+      }
+      let nextLetter = left;
+      for (const s of take.lesson?.syllables ?? []) {
+        const start = x(take.segments[s.first].start);
+        const end = x(take.segments[s.last].end);
+        const center = (start + end) / 2;
+        if (center - 6 >= nextLetter) {
+          g.fillStyle = "#bfe6dd";
+          g.fillText(s.text, center - 6, 168);
+          nextLetter = center + 9;
         }
       }
       const marker = markers[stopList.selectedIndex];
@@ -207,6 +234,17 @@ export function utteranceView(
         : "구강 " + (n - frame.nPh + 1) + "/" + frame.nOr;
     el("pressure").textContent = (0.1 * t.pressureRms[n]).toFixed(1);
     el("flow").textContent = t.flow[n].toFixed(1);
+    const pose = VoiceModel.articFromArray(t.artic);
+    el("pose-read").textContent =
+      "모델 자세 · 혀몸 높이 " +
+      pose.tbY.toFixed(2) +
+      " · 턱 " +
+      pose.jaw.toFixed(2) +
+      " · 입술 " +
+      pose.lipAp.toFixed(2) +
+      " · 연구개 " +
+      pose.velum.toFixed(2) +
+      " (제어 좌표)";
     const area = t.glottalArea,
       peak = Math.max(...area, 0.01);
     g.beginPath();
@@ -228,6 +266,7 @@ export function utteranceView(
   function render(t: number, f?: TelemetryMessage) {
     position = t;
     frame = f;
+    lesson.render(t);
     seek.value = String(t);
     el("clock").textContent = t.toFixed(3) + " s";
     const { g, w, h } = surface(time);
@@ -272,6 +311,7 @@ export function utteranceView(
   }
   function set(next?: Utterance) {
     take = next;
+    lesson.set(next);
     position = 0;
     frame = undefined;
     lows = [];
@@ -374,5 +414,5 @@ export function utteranceView(
     render(position, frame);
   }).observe(time);
   set();
-  return { set, render };
+  return { set, render, lesson };
 }
