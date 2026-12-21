@@ -1,3 +1,4 @@
+import { lessonPlan, type Lesson, type LessonMode } from "./lesson.ts";
 import { call, chimeraModule } from "../wasm/chimera.ts";
 import {
   activation,
@@ -31,6 +32,7 @@ type VoiceExports = { memory: WebAssembly.Memory } & Record<
 >;
 
 export interface Utterance {
+  lesson?: Lesson;
   samples: Float32Array<ArrayBuffer>;
   rate: number;
   frames: TelemetryMessage[];
@@ -92,13 +94,24 @@ export async function synthesize(
   voice: BodyName = "male",
   reference?: ReferenceControls,
   condition: "clear" | "adducted" | "studio" = "clear",
+  lessonRequest?: { mode: LessonMode },
 ): Promise<Utterance> {
   const body = reference?.body ?? PRESETS[voice];
   const profile = call<VoiceSource>("koSpeaker", { body: voice });
   const f0 = reference?.f0 ?? profile.f0;
-  const phrases = koreanPhrases(text, condition);
-  const options={body,t0:prepare?0.3:0.08,f0};
-  const original=condition==="studio" ? call<Plan>("koStudioPlan",{phrases,options,speaker:voice}) : planPhrases(phrases,options);
+  const options = { body, t0: prepare ? 0.3 : 0.08, f0 };
+  let original: Plan;
+  let lesson: Lesson | undefined;
+  if (lessonRequest) {
+    const result = lessonPlan(text, voice, options, lessonRequest.mode);
+    original = result.score;
+    lesson = result.lesson;
+  } else {
+    const phrases = koreanPhrases(text, condition);
+    original = condition === "studio"
+      ? call<Plan>("koStudioPlan", { phrases, options, speaker: voice })
+      : planPhrases(phrases, options);
+  }
   const plan = reference?.shapePlan?.(original) ?? original;
   const first = plan.segments[0];
   if (!first) throw new Error("발음할 수 있는 한글을 입력해 주세요.");
@@ -174,6 +187,7 @@ export async function synthesize(
     }
     return {
       samples,
+      lesson,
       rate: RATE,
       frames,
       first: first.displayIpa ?? first.ipa,

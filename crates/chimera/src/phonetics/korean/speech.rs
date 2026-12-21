@@ -113,6 +113,30 @@ fn connected(words: &[String], clear: bool) -> Vec<Syllable> {
     syllables
 }
 
+/// Align lyrics with the exact post-sandhi segments used in the spoken score.
+/// The syllable boundaries can move across an orthographic space (옷 안).
+pub fn lesson_groups(text: &str) -> Vec<(Phrase, Vec<Syllable>)> {
+    phrases_with(text, Condition::Studio)
+        .into_iter()
+        .map(|phrase| {
+            let mut syllables = connected(&phrase.words, true);
+            let mut sounds = phrase.segments.iter();
+            for syl in &mut syllables {
+                for segment in syl.onset.iter_mut()
+                    .chain(std::iter::once(&mut syl.nucleus))
+                    .chain(syl.coda.iter_mut())
+                {
+                    segment.clone_from(sounds.next().expect("same connected syllables"));
+                    // Pitch belongs to the musical score. The onset retains its release controls.
+                    segment.onset_st = None;
+                }
+                syl.nucleus.dur = None;
+            }
+            (phrase, syllables)
+        })
+        .collect()
+}
+
 fn plan_group(words: Vec<String>, boundary: char, condition: Condition) -> Phrase {
     use Condition::*;
     let clear = matches!(condition, Clear | Adducted | Studio);
