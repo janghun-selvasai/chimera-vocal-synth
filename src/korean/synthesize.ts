@@ -213,13 +213,14 @@ export function playbackAt(take: Utterance, seconds: number) {
   const i =
     sample >= take.samples.length
       ? take.frames.length - 1
-      : Math.floor(sample / STRIDE);
+      // Decimal grid times like 0.29 can land one ulp before a frame.
+      : Math.min(take.frames.length - 1, Math.floor(sample / STRIDE + 1e-9));
   const telemetry = take.frames[i];
   const pose = VoiceModel.articFromArray(telemetry.t.artic);
   const next = take.frames[i + 1];
   if (next) {
     const span = Math.min(STRIDE, take.samples.length - i * STRIDE);
-    const fraction = (sample - i * STRIDE) / span;
+    const fraction = Math.max(0, (sample - i * STRIDE) / span);
     ARTIC_KEYS.forEach((key, j) => {
       pose[key] += (next.t.artic[j] - pose[key]) * fraction;
     });

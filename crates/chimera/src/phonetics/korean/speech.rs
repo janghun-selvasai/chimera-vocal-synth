@@ -116,28 +116,19 @@ fn connected(words: &[String], clear: bool) -> Vec<Syllable> {
 /// Align lyrics with the exact post-sandhi segments used in the spoken score.
 /// The syllable boundaries can move across an orthographic space (옷 안).
 pub fn lesson_groups(text: &str) -> Vec<(Phrase, Vec<Syllable>)> {
-    phrases_with(text, Condition::Studio)
-        .into_iter()
-        .map(|phrase| {
-            let mut syllables = connected(&phrase.words, true);
-            let mut sounds = phrase.segments.iter();
-            for syl in &mut syllables {
-                for segment in syl.onset.iter_mut()
-                    .chain(std::iter::once(&mut syl.nucleus))
-                    .chain(syl.coda.iter_mut())
-                {
-                    segment.clone_from(sounds.next().expect("same connected syllables"));
-                    // Pitch belongs to the musical score. The onset retains its release controls.
-                    segment.onset_st = None;
-                }
-                syl.nucleus.dur = None;
-            }
-            (phrase, syllables)
-        })
-        .collect()
+    groups(text, |words, boundary| {
+        let mut lyrics = Vec::new();
+        let speech = plan_group(words, boundary, Condition::Studio, Some(&mut lyrics));
+        (speech, lyrics)
+    })
 }
 
-fn plan_group(words: Vec<String>, boundary: char, condition: Condition) -> Phrase {
+fn plan_group(
+    words: Vec<String>,
+    boundary: char,
+    condition: Condition,
+    mut lyrics: Option<&mut Vec<Syllable>>,
+) -> Phrase {
     use Condition::*;
     let clear = matches!(condition, Clear | Adducted | Studio);
     let joined = clear || matches!(condition, Vot | Pitch | Full | Medial);
@@ -179,6 +170,16 @@ fn plan_group(words: Vec<String>, boundary: char, condition: Condition) -> Phras
         if let Some(onset) = syl.onset.first_mut() {
             onset.display_ipa = marked_ipa(onset);
         }
+        if let Some(output) = &mut lyrics {
+            let mut sung = syl.clone();
+            // The musical score owns vowel duration and pitch. Consonant release
+            // and voicing still come from the same connected speech front end.
+            sung.nucleus.dur = None;
+            for onset in &mut sung.onset {
+                onset.onset_st = None;
+            }
+            output.push(sung);
+        }
         segments.extend(syl.onset);
         segments.push(syl.nucleus);
         segments.extend(syl.coda);
@@ -213,6 +214,10 @@ pub fn phrases(text: &str) -> Vec<Phrase> {
 }
 
 pub fn phrases_with(text: &str, condition: Condition) -> Vec<Phrase> {
+    groups(text, |words, boundary| plan_group(words, boundary, condition, None))
+}
+
+fn groups<T>(text: &str, mut plan: impl FnMut(Vec<String>, char) -> T) -> Vec<T> {
     let mut result = Vec::new();
     let mut words = Vec::new();
     let mut word = String::new();
@@ -225,7 +230,7 @@ pub fn phrases_with(text: &str, condition: Condition) -> Vec<Phrase> {
             words.push(std::mem::take(&mut word));
         }
         if !(c.is_whitespace() && !matches!(c, '\n' | '\r')) && !words.is_empty() {
-            result.push(plan_group(std::mem::take(&mut words), c, condition));
+            result.push(plan(std::mem::take(&mut words), c));
         }
     }
     result
