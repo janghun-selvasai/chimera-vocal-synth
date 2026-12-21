@@ -280,6 +280,9 @@ pub fn korean(ctx: &Ctx, a: &[String]) -> Result<(), String> {
     let (plan, shown) = speech_plan(&phrases, body_name, f0, studio)?;
     let mut voice = HumanVoice::new(FS, body(body_name)?, 2);
     voice.set_source(&source);
+    if studio.is_some() {
+        voice.glottis.enable_register(profile.f0);
+    }
     voice.schedule(&plan.gestures);
     let mut out = vec![0.0; js_round(FS * (plan.end + 0.3)) as usize];
     let wav = wav_name(arg(args, 0, "out/korean"));

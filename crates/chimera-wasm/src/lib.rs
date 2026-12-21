@@ -234,6 +234,15 @@ pub unsafe extern "C" fn engine_set_artic(h: *mut Handle, tip_free: u32) {
     h.engine.set_artic(&p, tf);
 }
 
+/// Enable the pitch-dependent fold model on the current body before rendering.
+///
+/// # Safety
+/// `h` must be a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_enable_register(h: *mut Handle, modal_hz: f64) {
+    handle!(h).engine.voice_mut().glottis.enable_register(modal_hz);
+}
+
 /// Source values in the value area, in this order (NaN: unchanged): f0, glide, pressure,
 /// breathiness, tension, fry, roughness, vibratoDepth, vibratoRate, drift, voiced (0/1), brightness.
 ///

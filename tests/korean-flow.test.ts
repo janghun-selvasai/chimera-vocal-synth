@@ -83,3 +83,32 @@ test("anthem: 52 syllables, 57 attacks on the score, four quarter rests, no new 
   }
   expect(held).toBe(5);
 });
+
+test("studio changes the fold pulse for speech and song without moving the score", async () => {
+  const signal = new AbortController().signal;
+  for (const mode of ["text", "melody"] as const) {
+    const { score } = lessonPlan(
+      "아",
+      "female",
+      { body: PRESETS.female, f0: 205, t0: 0.08 },
+      mode,
+    );
+    const render = (condition: "clear" | "studio") =>
+      synthesize(score, false, signal, "female", undefined, condition);
+    const original = await render("clear");
+    const studio = await render("studio");
+    expect(studio.segments).toEqual(original.segments);
+    expect(studio.samples.length).toBe(original.samples.length);
+    expect(studio.samples.every(Number.isFinite)).toBe(true);
+    expect(
+      studio.frames.some(
+        ({ t }, i) =>
+          t.voicing > 0.8 &&
+          t.glottalArea.some(
+            (area, j) =>
+              Math.abs(area - original.frames[i].t.glottalArea[j]) > 0.005,
+          ),
+      ),
+    ).toBe(true);
+  }
+});

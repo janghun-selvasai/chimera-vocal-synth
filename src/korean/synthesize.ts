@@ -158,6 +158,7 @@ export async function synthesize(
     }
     source[11] = reference?.brightness ?? profile.brightness;
     x.engine_set_source(h);
+    if (condition === "studio") x.engine_enable_register(h, profile.f0);
     const count = writeGestures(
       x.memory.buffer,
       x.engine_records(h),
