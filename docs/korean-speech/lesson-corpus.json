@@ -1,0 +1,51 @@
+{
+  "base": "aa29235b1a1f337eb814fb9e99a1dc0bfbb3aeaf",
+  "voices": [
+    "male",
+    "female",
+    "child"
+  ],
+  "replay": [
+    "같이 먹어?",
+    "바람이 불어요.",
+    "저기 뿔 보여?",
+    "이번에는 불 차례야."
+  ],
+  "development": [
+    "지금 가요.",
+    "지금 가요?",
+    "옷 안에 있어.",
+    "옷, 안에 있어.",
+    "엄마가 집에 오면, 우리 함께 산책해요.",
+    "정말? 그래.",
+    "달, 탈, 딸. 살과 쌀이 달라요.",
+    "불, 풀, 뿔. 먹어. 같이. 국물."
+  ],
+  "reserved": [
+    "내일도 만나요.",
+    "내일도 만나요?",
+    "꽃 위에 앉아.",
+    "꽃, 위에 앉아.",
+    "오늘은 책을 읽고, 동생과 노래를 불러요.",
+    "벌써? 잠깐만.",
+    "강물이 맑아요.",
+    "나비가 날아가요."
+  ],
+  "song": [
+    "바람이 불어요.",
+    "옷 안에 있어.",
+    "옷, 안에 있어.",
+    "강물",
+    "노래를 같이 불러요."
+  ],
+  "songReserved": [
+    "나비가 날아가요.",
+    "꽃 위에 앉아.",
+    "꽃, 위에 앉아.",
+    "맑은 강물"
+  ],
+  "decision": [
+    "Lock on development only. Compare paired waveform onset, phrase timing and vowel periodicity per voice. Preserve single-word controls. Gate rhythm on lower aligned duration error for each recorded question, no missing nuclei, audible phrasing and no loss of comprehension on new speech. Keep uncertain changes experimental.",
+    "Compare old/new Sing on same melody, pitch, tempo, speaker and rests. Check coda, onset, vowel coverage and cents; separate learner and listener tests. Evaluate masked audio before revealing held-out filenames."
+  ]
+}
