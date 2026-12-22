@@ -366,6 +366,19 @@ try {
       await page.locator("#song-panel:visible").waitFor();
       assert.equal(await sing.innerText(), "계속 듣기");
       assert.ok(await page.locator("#song-save").isHidden());
+      await page.locator("#song-compare").click();
+      await page.locator("#high-phrases button").nth(1).click();
+      await page.locator("#high-only").click();
+      await page.locator("#high-save:visible").waitFor();
+      assert.match(await page.locator("#high-trained-data").innerText(), / 0\s*ms/);
+      assert.match(await page.locator("#high-beginner-data").innerText(), / [1-9]\d+\s*ms/);
+      await page.locator("#high-stop").click();
+      await page.locator("#song-whole").click();
+      assert.ok(await page.locator("#high-save").isHidden());
+      await page.locator("#song-style").selectOption("beginner");
+      await page.locator("#song-reset").click();
+      await sing.click();
+      await page.locator("#song-play", {hasText:"일시정지"}).waitFor();
     }
     await page.locator("#folds").click();
     await page.locator("#fold-save:visible").waitFor();

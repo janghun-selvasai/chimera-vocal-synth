@@ -1,3 +1,5 @@
+import { setupCompare } from "./singCompare.ts";
+import { breathing, singerSource, type Singer } from "./highNotes.ts";
 import { NEUTRAL } from "../wasm/engine.ts";
 import type { BodyName } from "../worklet/protocol.ts";
 import { PRESETS } from "../ui/body.ts";
@@ -51,6 +53,16 @@ export function setupSong() {
   });
   let music = anthemScore(who(), vibrato.checked);
   let ctx: AudioContext | undefined;
+  const style = get<HTMLSelectElement>("style");
+  const singer = () => style.value as Singer | "original";
+  const comparison = setupCompare(
+    stage,
+    who,
+    () => music,
+    () => (ctx ??= new AudioContext()),
+  );
+  let comparing = new URLSearchParams(location.search).get("high") === "1";
+  const hint = get("hint").textContent;
   const queued = new Set<AudioBufferSourceNode>();
   let take: Utterance | undefined, pending: AbortController | undefined;
   let playing = false,
@@ -79,8 +91,11 @@ export function setupSong() {
     g.clearRect(0, 0, w, h);
     const t = lineStart(row);
     const x = (time: number) => ((time - t) * w) / (beat * 16);
+    const extra = singer() === "original" ? 0 : 10;
     const y = (midi: number) =>
-      12 + ((74 - (who() === "male" ? 12 : 0) - midi) * (h - 49)) / 15;
+      12 +
+      ((74 + extra - (who() === "male" ? 12 : 0) - midi) * (h - 49)) /
+        (15 + extra);
     g.font = "12px system-ui";
     g.textAlign = "center";
     for (let i = 0; i <= 16; i++) {
@@ -127,6 +142,7 @@ export function setupSong() {
     g.fillRect(Math.min(w - 2, Math.max(0, x(position))), 0, 1.6, h);
   }
   function render(dt = 0) {
+    if (comparing) return;
     row = Math.min(
       3,
       Math.max(0, Math.floor((position - intro + 0.22) / (16 * beat))),
@@ -284,12 +300,13 @@ export function setupSong() {
       if (pending || take) return;
       const job = new AbortController();
       pending = job;
+      const mode = singer();
       const result = await synthesize(
-        music.plan,
+        mode === "original" ? music.plan : breathing(music, mode),
         false,
         job.signal,
         who(),
-        undefined,
+        mode === "original" ? undefined : singerSource(who()),
         "studio",
         undefined,
         (partial, ready) => {
@@ -309,7 +326,11 @@ export function setupSong() {
       available = result.samples.length;
       pending = undefined;
       save.href = speechUrl(result);
-      save.download = "CHIMERA-애국가-" + who() + ".wav";
+      save.download =
+        "CHIMERA-애국가-" +
+        who() +
+        (mode === "original" ? "" : "-" + mode) +
+        ".wav";
       save.hidden = false;
       schedule();
       render();
@@ -348,7 +369,18 @@ export function setupSong() {
   function show() {
     stage.setBody(PRESETS[who()]);
     stage.resetTrails();
-    render();
+    get("whole").setAttribute("aria-pressed", String(!comparing));
+    get("compare").setAttribute("aria-pressed", String(comparing));
+    get("full").hidden = get("score").hidden = comparing;
+    document.getElementById("high-panel")!.hidden = document.getElementById(
+      "high-result",
+    )!.hidden = !comparing;
+    get("hint").textContent =
+      singer() === "original"
+        ? hint
+        : "‘하느님이’의 하, ‘삼천리’의 천, ‘대한 사람’의 대에서 악보와 실제 진동수를 비교하세요. 두 발성은 고음의 호흡만 다르게 설정한 예시입니다.";
+    if (comparing) comparison.show();
+    else render();
   }
   function reset() {
     stop();
@@ -364,6 +396,18 @@ export function setupSong() {
     stop();
     show();
   }
+  function switchView(next: boolean) {
+    if (comparing === next) return;
+    stop();
+    cancelRender();
+    comparison.leave();
+    comparing = next;
+    status.textContent = "가사를 누르면 그 줄부터 부릅니다.";
+    show();
+  }
+  get("whole").onclick = () => switchView(false);
+  get("compare").onclick = () => switchView(true);
+  style.onchange = reset;
   voice.onchange = reset;
   vibrato.onchange = reset;
   window.addEventListener("resize", () => {
@@ -372,6 +416,7 @@ export function setupSong() {
   return {
     show,
     leave() {
+      comparison.leave();
       stop();
       cancelRender();
       status.textContent = "가사를 누르면 그 줄부터 부릅니다.";

@@ -674,3 +674,32 @@ nav [role="tab"][aria-selected="true"] {
 #fold-free .fold-pair button {padding:8px 2px}
 #fold-scope .song-row {min-height:26px}
 #fold-break-guide p {margin-bottom:4px}
+/* Two readings of one score */
+.song-mode,#high-both,#high-choices {display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}
+#song-work .song-mode button {flex:1 0 auto;padding:8px 6px;font-size:14px}
+#song-work .song-mode button[aria-pressed=true] {background:#16393c;color:var(--mint);border-color:#4c9b91}
+#song-work .song-style {display:flex;flex-direction:row;align-items:center;gap:10px;margin:12px 0;font-size:14px}
+#song-style {flex:1;max-width:100%;min-width:0;font-size:14px;padding:8px}
+#high-panel h3,#high-target {font-size:14px;margin:0}
+#high-panel {border-top:1px solid var(--line);padding-top:14px;margin-top:15px}
+#high-panel p {font-size:13px;word-break:keep-all}
+#high-both button {flex:1 0 auto;padding:11px 5px;font-size:14px}
+#high-stop {font-size:13px;padding:5px 10px}
+#high-status {min-height:20px;color:var(--muted)}
+#high-choices button {flex:1 1 130px;display:flex;align-items:flex-start;flex-direction:column;gap:5px;padding:12px;text-align:left;font-size:14px}
+#high-choices button span,#high-choices button b {font-size:13px;font-weight:400;color:var(--muted)}
+#high-trained strong,#high-trained[aria-pressed=true] b {color:var(--mint)}
+#high-beginner strong,#high-beginner[aria-pressed=true] b {color:#ffb67c}
+#high-trained[aria-pressed=true]{border-color:var(--mint);background:#163337}
+#high-beginner[aria-pressed=true]{border-color:#ffb67c;background:#342a24}
+#high-graph {width:100%;height:233px;cursor:crosshair;margin-top:8px}
+#high-seek {width:100%;padding:0;margin:8px 0}
+#high-legend,#high-read {font-size:14px;font-variant-numeric:tabular-nums}
+#high-result .caption {word-break:keep-all}
+#high-result .song-row {gap:6px}
+#high-explain {color:#edf3f3}
+@media(max-width:430px){#song-work .song-mode button,#high-both button{font-size:13px;padding:9px 4px} #high-choices button {flex-basis:108px;padding:8px} #high-read{font-size:13px}}
+#high-play {color:#09261f;background:var(--mint);font-weight:700}
+#high-play:hover {background:#9bf5e1}
+#high-graph {touch-action:pan-y}
+@media(max-width:365px){#high-choices button b {font-size:12px} #high-target {font-size:13px}}

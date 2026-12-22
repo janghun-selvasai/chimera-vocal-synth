@@ -345,6 +345,10 @@
             <div class="song-kicker">1절과 후렴 · 4/4 · 80 BPM</div>
             <h2>애국가</h2>
             <p class="song-credit">안익태 작곡 · CHIMERA 무반주 독창</p>
+            <div class="song-mode" aria-label="노래 실험 선택">
+              <button id="song-whole" aria-pressed="true">전체 노래</button>
+              <button id="song-compare" aria-pressed="false">숙련자 · 초보자 고음 비교</button>
+            </div>
             <div class="song-settings">
               <label>노래 음색
                 <select id="song-voice">
@@ -355,6 +359,14 @@
               </label>
               <label><input id="song-vibrato" type="checkbox" checked /> 비브라토</label>
             </div>
+            <div id="song-full">
+            <label class="song-style">발성
+              <select id="song-style">
+                <option value="original">기본 독창</option>
+                <option value="trained">숙련자 · 고른 숨</option>
+                <option value="beginner">초보자 · 고음에서 강한 숨</option>
+              </select>
+            </label>
             <div class="transport">
               <button class="primary" id="song-play">노래 시작</button>
               <button id="song-reset">처음으로</button>
@@ -362,6 +374,22 @@
             </div>
             <p role="status" class="run-status" id="song-status">가사를 누르면 그 줄부터 부릅니다.</p>
             <div id="song-lines" aria-label="가사 줄 선택"></div>
+            </div>
+            <div id="high-panel" hidden>
+              <div class="song-row"><h3>최고음 구간</h3><b id="high-target"></b></div>
+              <div id="high-phrases" class="song-mode" aria-label="비교할 가사 선택"></div>
+              <div id="high-both">
+                <button class="primary" id="high-play">숙련자 → 초보자 듣기</button>
+                <button id="high-only">고음만 듣기</button>
+              </div>
+              <div class="song-row" id="high-tools"><button id="high-stop" disabled>멈추기</button><a id="high-save" hidden>비교 WAV 저장</a></div>
+              <p id="high-status" role="status"></p>
+              <div id="high-choices">
+                <button id="high-trained"><strong>숙련자 듣기</strong><span>고른 숨</span><b id="high-trained-data"></b></button>
+                <button id="high-beginner"><strong>초보자 듣기</strong><span>강하게 밀어낸 숨</span><b id="high-beginner-data"></b></button>
+              </div>
+              <p class="caption">같은 악보와 성대 모델에서 고음의 호흡만 달리한 예시입니다. 두 구간의 평균 음량을 맞춰 재생합니다.</p>
+            </div>
           </div>
           <figure class="mouth-stage">
             <figcaption><h2>노래하는 성도</h2><span id="song-phase">발성 준비</span></figcaption>
@@ -372,7 +400,15 @@
             </div>
           </figure>
         </div>
-        <section class="song-score">
+        <section class="song-score" id="high-result" hidden>
+          <div class="song-row"><h2>고음에서 숨과 음높이의 관계</h2><span id="high-legend"><b>━ 숙련자</b>　<i>━ 초보자</i>　┄ 목표음</span></div>
+          <canvas id="high-graph" aria-label="선택한 구절의 숙련자와 초보자 음높이, 폐 압력과 악보. 클릭하면 두 조건의 같은 시점을 비교합니다."></canvas>
+          <input id="high-seek" type="range" step="0.01" min="0" max="1" value="0" disabled aria-label="두 발성의 비교 시점" />
+          <div id="high-read" class="song-row"></div>
+          <p id="high-explain" class="caption"></p>
+          <p class="caption">색칠한 구간은 최고음의 모음입니다. 음이 튄 시간은 빠른 진동이 우세하고 목표음보다 3반음 이상 높았던 시간을 합산합니다. 실제 가수의 숙련도를 판정하는 기준은 아닙니다.</p>
+        </section>
+        <section class="song-score" id="song-score">
           <div class="song-row"><h2 id="song-bar">1–4마디</h2>
             <span id="song-time"></span>
           </div>
@@ -382,7 +418,7 @@
             <span><b>━</b> 악보 목표　<i>━</i> 모델 성대 진동</span>
             <a href="https://www.mois.go.kr/chd/sub/a05/story/screen.do" target="_blank" rel="noopener noreferrer">행정안전부 악보 ↗</a>
           </div>
-          <p class="caption">후렴의 ‘무’를 들어 보세요. 입술이 한 번 열리고, ㅜ를 유지한 채 음높이가 바뀝니다. 비브라토를 끄고 같은 줄과 비교해 보세요.</p>
+          <p id="song-hint" class="caption">후렴의 ‘무’를 들어 보세요. 입술이 한 번 열리고, ㅜ를 유지한 채 음높이가 바뀝니다. 비브라토를 끄고 같은 줄과 비교해 보세요.</p>
         </section>
       </section>
       <section id="folds-panel" role="tabpanel" aria-labelledby="folds" hidden>
