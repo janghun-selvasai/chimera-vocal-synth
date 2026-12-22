@@ -119,6 +119,7 @@ pub fn write_gesture(g: &Gesture, b: &mut [u8]) {
 pub struct Handle {
     engine: Engine,
     out: Vec<f32>,
+    fold_trace: Vec<f32>,
     /// MAX_SCHEDULE gesture records written by JS before `engine_schedule`
     records: Vec<u8>,
     gestures: Vec<Gesture>,
@@ -139,6 +140,7 @@ pub extern "C" fn engine_new(sample_rate: f64) -> *mut Handle {
     let mut h = Box::new(Handle {
         engine: Engine::new(sample_rate),
         out: vec![0.0; MAX_RENDER],
+        fold_trace: Vec::new(),
         records: vec![0u8; MAX_SCHEDULE * GESTURE_RECORD],
         gestures: Vec::with_capacity(MAX_SCHEDULE),
         values: vec![f64::NAN; 32],
@@ -232,6 +234,36 @@ pub unsafe extern "C" fn engine_set_artic(h: *mut Handle, tip_free: u32) {
         _ => None,
     };
     h.engine.set_artic(&p, tf);
+}
+
+/// Request an aperture and flow trace, optionally enabling self-oscillating folds.
+/// # Safety
+/// `h` must be live. Call once after choosing the body, before rendering.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_fold_experiment(h: *mut Handle, mechanical: bool, mass: f64, tension: f64, contact: f64) -> *const f32 {
+    let h = handle!(h);
+    h.fold_trace.resize(MAX_RENDER.div_ceil(4) * 4, 0.0);
+    if mechanical && mass.is_finite() && tension.is_finite() && contact.is_finite() {
+        h.engine.voice_mut().glottis.two_mass = Some(chimera::sources::two_mass::TwoMass::new(mass, tension, contact));
+    }
+    h.fold_trace.as_ptr()
+}
+
+/// Sample the two normalised openings, actual port area and flow every four frames.
+/// # Safety
+/// `h` must be live and configured by engine_fold_experiment.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_render_folds(h: *mut Handle, n: usize) -> *const f32 {
+    let h = handle!(h);
+    let n = n.min(MAX_RENDER);
+    for (chunk, trace) in h.out[..n].chunks_mut(4).zip(h.fold_trace.chunks_exact_mut(4)) {
+        h.engine.render(chunk);
+        let v = h.engine.voice();
+        let [lo, hi] = v.glottis.two_mass.as_ref().map_or([0.0; 2], |m| m.openings);
+        let flow = v.airway.net.u[v.airway.glottis_port];
+        trace.copy_from_slice(&[lo as f32, hi as f32, v.glottis.area as f32, flow as f32]);
+    }
+    h.out.as_ptr()
 }
 
 /// Enable the pitch-dependent fold model on the current body before rendering.

@@ -34,10 +34,18 @@ type VoiceExports = { memory: WebAssembly.Memory } & Record<
 export interface Utterance {
   lesson?: Lesson;
   samples: Float32Array<ArrayBuffer>;
+  /** Every four samples: normalised lower/upper opening (two-mass only), cm², cm³/s. */
+  foldTrace?: Float32Array;
   rate: number;
   frames: TelemetryMessage[];
   first: string;
-  segments: { ipa: string; displayIpa?: string; kind: string; start: number; end: number }[];
+  segments: {
+    ipa: string;
+    displayIpa?: string;
+    kind: string;
+    start: number;
+    end: number;
+  }[];
 }
 
 export function validateInput(input: string, single: boolean): string {
@@ -79,8 +87,16 @@ function prepareGestures(
   return result;
 }
 
-/** Optional controls for reconstructing a recorded utterance with the physical model. */
+/** Optional capture of the source and glottal port, with the same score for both models. */
+export interface FoldExperiment {
+  mechanical: boolean;
+  mass: number;
+  tension: number;
+  contact: number;
+  pressure: number;
+}
 export interface ReferenceControls {
+  folds?: FoldExperiment;
   f0: number;
   brightness?: number;
   body?: BodyMix;
@@ -110,9 +126,10 @@ export async function synthesize(
     lesson = result.lesson;
   } else {
     const phrases = koreanPhrases(text, condition);
-    original = condition === "studio"
-      ? call<Plan>("koStudioPlan", { phrases, options, speaker: voice })
-      : planPhrases(phrases, options);
+    original =
+      condition === "studio"
+        ? call<Plan>("koStudioPlan", { phrases, options, speaker: voice })
+        : planPhrases(phrases, options);
   }
   const plan = reference?.shapePlan?.(original) ?? original;
   const first = plan.segments[0];
@@ -140,14 +157,16 @@ export async function synthesize(
     .exports as unknown as VoiceExports;
   const h = x.engine_new(RATE);
   try {
-    if (body.female || body.child) x.engine_set_body(h, body.female, body.child);
+    if (body.female || body.child)
+      x.engine_set_body(h, body.female, body.child);
     const source = new Float64Array(
       x.memory.buffer,
       x.engine_values(h),
       32,
     ).fill(NaN);
     source[0] = f0;
-    source[2] = profile.pressure;
+    const folds = reference?.folds;
+    source[2] = folds?.pressure ?? profile.pressure;
     // Use the engine's own cycle variation, leak and tension controls.
     // Isolated contrasts and sustained song keep the calibrated source.
     if (lesson?.conversational) {
@@ -159,6 +178,15 @@ export async function synthesize(
     source[11] = reference?.brightness ?? profile.brightness;
     x.engine_set_source(h);
     if (condition === "studio") x.engine_enable_register(h, profile.f0);
+    const tracePtr = folds
+      ? x.engine_fold_experiment(
+          h,
+          Number(folds.mechanical),
+          folds.mass,
+          folds.tension,
+          folds.contact,
+        )
+      : 0;
     const count = writeGestures(
       x.memory.buffer,
       x.engine_records(h),
@@ -201,7 +229,16 @@ export async function synthesize(
     let lastYield = performance.now();
     for (let i = 0; i < samples.length; i += STRIDE) {
       const size = Math.min(STRIDE, samples.length - i);
-      const p = x.engine_render(h, size);
+      const p = folds
+        ? x.engine_render_folds(h, size)
+        : x.engine_render(h, size);
+      if (folds) {
+        take.foldTrace ??= new Float32Array(Math.ceil(samples.length / 4) * 4);
+        take.foldTrace.set(
+          new Float32Array(x.memory.buffer, tracePtr, Math.ceil(size / 4) * 4),
+          i,
+        );
+      }
       samples.set(new Float32Array(x.memory.buffer, p, size), i);
       frames.push(readFrame());
       if (performance.now() - lastYield > 14) {
@@ -226,8 +263,8 @@ export function playbackAt(take: Utterance, seconds: number) {
   const i =
     sample >= take.samples.length
       ? take.frames.length - 1
-      // Decimal grid times like 0.29 can land one ulp before a frame.
-      : Math.min(take.frames.length - 1, Math.floor(sample / STRIDE + 1e-9));
+      : // Decimal grid times like 0.29 can land one ulp before a frame.
+        Math.min(take.frames.length - 1, Math.floor(sample / STRIDE + 1e-9));
   const telemetry = take.frames[i];
   const pose = VoiceModel.articFromArray(telemetry.t.artic);
   const next = take.frames[i + 1];
