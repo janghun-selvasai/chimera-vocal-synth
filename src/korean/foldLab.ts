@@ -2,7 +2,16 @@ import type { BodyName } from "../worklet/protocol.ts";
 import { call } from "../wasm/chimera.ts";
 import type { Plan } from "../wasm/engine.ts";
 import { anthemScore } from "./anthem.ts";
-import { section, trace, spectrum } from "./foldScope.ts";
+import { section, trace, spectrum, growth, overview } from "./foldScope.ts";
+import {
+  breathStart,
+  checkpoints,
+  compareWindows,
+  foldLesson,
+  inspectLesson,
+  registerShape,
+  type Inspection,
+} from "./foldLesson.ts";
 import { speechUrl } from "./speechAudio.ts";
 import { synthesize, validateInput, type Utterance } from "./synthesize.ts";
 
@@ -10,7 +19,7 @@ const get = <T extends HTMLElement = HTMLElement>(name: string) =>
   document.getElementById("fold-" + name) as T;
 const input = (name: string) => get<HTMLInputElement>(name);
 const button = (name: string) => get<HTMLButtonElement>(name);
-const params = ["p", "n", "m", "k", "c"];
+const params = ["r", "p", "n", "m", "k", "c"];
 const value = (name: string) => input(name).valueAsNumber;
 
 export function setupFolds() {
@@ -22,6 +31,13 @@ export function setupFolds() {
     voice = get<HTMLSelectElement>("voice");
   const view = get<HTMLCanvasElement>("view"),
     scope = get<HTMLCanvasElement>("z");
+  const guided = () => mode.value === "transition";
+  const chart = get<HTMLCanvasElement>("overview");
+  const stops = ["before", "middle", "after"].map(button);
+  let analysis: Inspection | undefined;
+  let clip: ReturnType<typeof compareWindows>;
+  let comparing = false;
+  let changing = true;
   const status = get("status");
   let context: AudioContext | undefined,
     source: AudioBufferSourceNode | undefined;
@@ -38,8 +54,70 @@ export function setupFolds() {
   const windowStart = () =>
     Math.max(0, Math.min(duration() - 0.032, position - 0.016));
 
+  function report() {
+    button("peak").disabled = analysis?.peak === undefined;
+    button("touch").disabled = analysis?.touch === undefined;
+    button("match").disabled = !clip;
+    const peak = analysis?.peak;
+    get("inset").hidden = peak === undefined;
+    if (peak !== undefined)
+      growth(
+        get<HTMLCanvasElement>("growth"),
+        take!.foldTrace!,
+        peak,
+        analysis?.touch,
+      );
+    get("delay").textContent =
+      peak === undefined
+        ? "—"
+        : Math.round(1000 * (peak - breathStart)) + " ms";
+    get("onset").textContent = !analysis
+      ? "듣기를 누르면 첫 진동을 찾습니다."
+      : peak === undefined
+        ? "규칙적인 진동을 찾지 못했습니다. 압력을 확인하세요."
+        : "첫 떨림 때 폐 압력 약 " +
+          analysis.series[Math.round(peak * 100)].pressure.toFixed(1) +
+          " cmH₂O · " +
+          (analysis.touch === undefined
+            ? "이후 접촉 없음"
+            : "약 " +
+              ((analysis.touch - peak) * 1000).toFixed(1) +
+              " ms 뒤 첫 접촉");
+    stops.forEach((b, i) => {
+      const frame = analysis?.series[Math.round(checkpoints[i] * 100)];
+      b.disabled = !frame;
+      b.textContent = (
+        changing
+          ? ["① 진성 쪽", "② 가성 쪽", "③ 복귀"]
+          : ["① 앞", "② 중간", "③ 뒤"]
+      )[i];
+      const reading = document.createElement("b");
+      reading.textContent = frame?.hz
+        ? Math.round(frame.contact * 100) + "%"
+        : "—";
+      b.appendChild(reading);
+    });
+    button("old").setAttribute("aria-pressed", String(!!take && !changing));
+    button("new").setAttribute("aria-pressed", String(!!take && changing));
+  }
   function draw(time = position, start = windowStart()) {
     const t = take?.frames[Math.round(time * 100)]?.t;
+    if (guided()) {
+      overview(chart, analysis, time, duration());
+      const frame = analysis?.series[Math.round(time * 100)];
+      get("now").textContent = frame
+        ? frame.pressure.toFixed(1) +
+          " cmH₂O　·　접촉 " +
+          Math.round(frame.contact * 100) +
+          "%"
+        : "";
+      stops.forEach((b, i) =>
+        b.setAttribute(
+          "aria-current",
+          String(!!take && Math.abs(time - checkpoints[i]) <= 0.125),
+        ),
+      );
+    }
     const data = take?.foldTrace;
     const i = Math.max(
       0,
@@ -72,17 +150,19 @@ export function setupFolds() {
       time.toFixed(3) + " / " + duration().toFixed(2) + " s";
     seek.value = String(time);
   }
+  function playhead() {
+    const elapsed = Math.max(0, context!.currentTime - origin);
+    return comparing && clip ? clip.at(elapsed) : Math.min(duration(), elapsed);
+  }
   function stop() {
     if (source && context) {
-      position = Math.min(
-        duration(),
-        Math.max(0, context.currentTime - origin),
-      );
+      position = playhead();
       source.onended = null;
       source.stop();
       source.disconnect();
       source = undefined;
     }
+    comparing = false;
     cancelAnimationFrame(raf);
     inspecting = false;
     slow.textContent = "1/100 속도로 보기";
@@ -98,83 +178,110 @@ export function setupFolds() {
     save.removeAttribute("href");
     pause.disabled = slow.disabled = seek.disabled = true;
     take = undefined;
+    clip = analysis = undefined;
+    report();
     position = 0;
   }
   function labels() {
     for (const name of params) {
       const v = value(name);
       get(name + "-value").textContent =
-        name === "p"
-          ? v.toFixed(1) + " cmH₂O"
-          : name === "n"
-            ? v === 0
-              ? "자동"
-              : Math.round(v * 100) + "% 보조"
-            : name === "c"
+        name === "r"
+          ? v + " ms"
+          : name === "p"
+            ? v.toFixed(1) + " cmH₂O"
+            : name === "n"
               ? v === 0
-                ? "기본"
-                : v < 0
-                  ? "약하게 " + Math.round(-100 * v) + "%"
-                  : "강하게 " + Math.round(100 * v) + "%"
-              : v.toFixed(2) + "배";
+                ? "자동"
+                : Math.round(v * 100) + "% 보조"
+              : name === "c"
+                ? v === 0
+                  ? "기본"
+                  : v < 0
+                    ? "약하게 " + Math.round(-100 * v) + "%"
+                    : "강하게 " + Math.round(100 * v) + "%"
+                : v.toFixed(2) + "배";
     }
-    get("words").hidden = mode.value === "level" || mode.value === "anthem";
+    get("words").hidden =
+      guided() || mode.value === "level" || mode.value === "anthem";
+    for (const name of ["tour", "attack", "findings", "explain"])
+      get(name).hidden = !guided();
+    get("guide").hidden = guided();
+    get("heading").textContent = guided()
+      ? "성대 접촉과 숨의 변화"
+      : "성대 단면";
+    button("old").textContent = guided() ? "진성 유지 듣기" : "기존 듣기";
+    button("new").textContent = guided() ? "전환 듣기" : "2질량 듣기";
+    get("intro").textContent = guided()
+      ? "‘아’의 음을 올리고, 같은 높이에서 성대 접촉을 풀었다가 다시 모읍니다."
+      : "같은 발성을 두 가지 성대 모델로 들어 보세요.";
+    get("model").textContent = guided() ? "2질량 모델" : "모델 선택";
   }
   function changed() {
     cancel();
     cache.clear();
     labels();
     draw();
-    status.textContent = "설정이 바뀌었습니다. 들을 모델을 선택하세요.";
+    status.textContent = "설정이 바뀌었습니다. 듣기를 눌러 다시 합성하세요.";
   }
-  function play(at: number) {
+  function play(at: number, match = false) {
     if (!take || !context) return;
     stop();
-    const audio = context.createBuffer(1, take.samples.length, take.rate);
-    audio.copyToChannel(take.samples, 0);
+    comparing = match;
+    const samples = match && clip ? clip.samples : take.samples;
+    const audio = context.createBuffer(1, samples.length, take.rate);
+    audio.copyToChannel(samples, 0);
     source = context.createBufferSource();
     source.buffer = audio;
     source.connect(context.destination);
-    position = at >= audio.duration - 0.005 ? 0 : at;
+    position = match || at >= audio.duration - 0.005 ? 0 : at;
     origin = context.currentTime - position;
     source.onended = () => {
       stop();
       // Park inside a vowel so the last observed cycles can be inspected.
-      position = bestPosition();
+      position = match ? checkpoints[1] : bestPosition();
       draw();
       pause.textContent = "다시 듣기";
-      status.textContent =
-        "재생 완료 · 모음의 진동을 확대하거나 원하는 위치로 이동하세요.";
+      status.textContent = guided()
+        ? "재생 완료 · 첫 떨림이나 ① ② ③을 눌러 진동을 비교하세요."
+        : "재생 완료 · 모음의 진동을 확대하거나 원하는 위치로 이동하세요.";
     };
     source.start(0, position);
     pause.textContent = "일시정지";
-    status.textContent =
-      value("p") === 0
+    status.textContent = match
+      ? "① → ② 두 번 반복 · 음량을 맞춘 짧은 구간입니다."
+      : value("p") === 0
         ? "폐 압력 0 · 성대 진동은 멈추고 입을 움직이는 약한 소리만 남을 수 있습니다."
         : "슬라이더로 이동하거나 1/100 속도로 진동을 살펴보세요.";
     function tick() {
       if (!context || !source) return;
-      position = Math.min(
-        duration(),
-        Math.max(0, context.currentTime - origin),
-      );
+      position = playhead();
       draw();
       raf = requestAnimationFrame(tick);
     }
     tick();
   }
   function bestPosition() {
+    if (guided()) return checkpoints[1];
     const frame = take?.frames.find(({ t }) => t.voicing > 0.85 && t.f0 > 0);
     return Math.min(duration(), (frame?.t.clock ?? 0.3) + 0.035);
   }
-  async function run(mechanical: boolean, preview = false) {
+  async function run(variant: boolean, preview = false) {
     cancel();
     if (!preview && window.matchMedia("(max-width: 780px)").matches)
       get("scope").scrollIntoView({ block: "start" });
     const job = new AbortController();
     task = job;
-    pair = mechanical;
-    get("model").textContent = pair ? "2질량 모델" : "기존 모델";
+    changing = variant;
+    report();
+    pair = guided() || variant;
+    get("model").textContent = guided()
+      ? variant
+        ? "2질량 · 전환"
+        : "2질량 · 유지"
+      : pair
+        ? "2질량 모델"
+        : "기존 모델";
     draw();
     try {
       if (!preview) {
@@ -186,12 +293,13 @@ export function setupFolds() {
       const music = mode.value === "anthem";
       const text = music
         ? anthemScore(body).plan
-        : mode.value === "level"
+        : guided() || mode.value === "level"
           ? "아"
           : validateInput(input("input").value, false);
       const profile = call<{ f0: number }>("koSpeaker", { body });
       const nasal = value("n");
       const shapePlan = (plan: Plan) => {
+        if (guided()) foldLesson(plan, body, variant, value("r") / 1000);
         if (nasal > 0)
           plan.gestures.push({
             t0: 0,
@@ -208,7 +316,7 @@ export function setupFolds() {
       pause.textContent = "취소";
       status.textContent = "성대 진동을 계산하고 있습니다.";
       const result =
-        cache.get(pair) ??
+        cache.get(variant) ??
         (await synthesize(
           text,
           false,
@@ -219,6 +327,7 @@ export function setupFolds() {
             shapePlan,
             folds: {
               mechanical: pair,
+              shapeTension: guided() && variant ? registerShape : undefined,
               pressure: value("p"),
               mass: value("m"),
               tension: value("k"),
@@ -232,7 +341,7 @@ export function setupFolds() {
                 mode:
                   mode.value === "melody"
                     ? "melody"
-                    : mode.value === "level"
+                    : guided() || mode.value === "level"
                       ? "level"
                       : "text",
               },
@@ -247,7 +356,17 @@ export function setupFolds() {
       job.signal.throwIfAborted();
       task = undefined;
       take = result;
-      cache.set(pair, take);
+      cache.set(variant, take);
+      if (guided()) {
+        analysis = inspectLesson(take);
+        if (
+          checkpoints
+            .slice(0, 2)
+            .every((at) => analysis!.series[Math.round(at * 100)].hz > 0)
+        )
+          clip = compareWindows(take);
+      }
+      report();
       seek.disabled = slow.disabled = false;
       seek.max = String(duration());
       url = speechUrl(take);
@@ -257,14 +376,19 @@ export function setupFolds() {
         body +
         "-" +
         mode.value +
-        (pair ? "-two-mass.wav" : "-reference.wav");
+        (guided()
+          ? "-" + value("r") + "ms-" + (variant ? "change" : "hold") + ".wav"
+          : pair
+            ? "-two-mass.wav"
+            : "-reference.wav");
       save.hidden = false;
       if (preview) {
         position = bestPosition();
         draw();
         pause.textContent = "처음부터 듣기";
-        status.textContent =
-          "첫 모음의 합성 결과입니다. 1/100 속도로 움직임을 관찰하세요.";
+        status.textContent = guided()
+          ? "②에서 멈춘 화면입니다. 전환 듣기를 눌러 처음부터 들어 보세요."
+          : "첫 모음의 합성 결과입니다. 1/100 속도로 움직임을 관찰하세요.";
       } else play(0);
     } catch (e) {
       if (job.signal.aborted) return;
@@ -281,9 +405,12 @@ export function setupFolds() {
       return;
     }
     if (source) {
+      const matched = comparing;
       stop();
       draw();
-      status.textContent = "일시정지";
+      status.textContent = matched
+        ? "비교 정지 · 계속 듣기를 누르면 이 위치부터 원래 음량으로 재생합니다."
+        : "일시정지";
       return;
     }
     const fromStart = pause.textContent !== "계속 듣기";
@@ -313,13 +440,34 @@ export function setupFolds() {
     }
     step();
   };
-  seek.oninput = () => {
-    const target = seek.valueAsNumber;
+  function jump(target: number | undefined) {
+    if (!take || target === undefined) return;
     stop();
     position = target;
     draw();
     status.textContent =
       "선택한 위치에서 진동을 확대하거나 계속 들을 수 있습니다.";
+  }
+  seek.oninput = () => jump(seek.valueAsNumber);
+  button("peak").onclick = () => {
+    jump(analysis?.peak);
+    get("scope").scrollIntoView({ block: "nearest" });
+  };
+  button("touch").onclick = () => {
+    jump(analysis?.touch);
+    get("scope").scrollIntoView({ block: "nearest" });
+  };
+  stops.forEach((b, i) => (b.onclick = () => jump(checkpoints[i])));
+  chart.onclick = (e) =>
+    jump(
+      duration() *
+        Math.max(0, Math.min(1, (e.offsetX - 12) / (chart.clientWidth - 24))),
+    );
+  button("match").onclick = async () => {
+    const current = take;
+    context ??= new AudioContext();
+    await context.resume();
+    if (current === take && clip) play(0, true);
   };
   button("old").onclick = () => run(false);
   button("new").onclick = () => run(true);
@@ -330,6 +478,13 @@ export function setupFolds() {
   for (const el of [voice, mode, input("input"), ...params.map(input)])
     el.oninput = changed;
   const resize = new ResizeObserver(() => {
+    if (view.clientWidth && analysis?.peak !== undefined)
+      growth(
+        get<HTMLCanvasElement>("growth"),
+        take!.foldTrace!,
+        analysis.peak,
+        analysis.touch,
+      );
     if (view.clientWidth && !source && !inspecting) draw();
   });
   resize.observe(view);
@@ -342,7 +497,7 @@ export function setupFolds() {
         void run(true, true);
       } else {
         draw();
-        status.textContent = "모델을 선택해 다시 들어 보세요.";
+        status.textContent = "듣기를 눌러 다시 합성하세요.";
       }
     },
     leave() {

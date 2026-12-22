@@ -370,6 +370,14 @@ try {
     await page.locator("#folds").click();
     await page.locator("#fold-save:visible").waitFor();
     assert.match(await page.locator("#fold-hz").innerText(), /Hz/);
+    await page.locator("#fold-peak").click();
+    const onset = await page.locator("#fold-time").innerText();
+    await page.locator("#fold-touch").click();
+    assert.notEqual(await page.locator("#fold-time").innerText(), onset);
+    await page.locator("#fold-match").click();
+    await page.locator("#fold-status", { hasText: "두 번" }).waitFor();
+    await page.locator("#fold-middle").click();
+    assert.match(await page.locator("#fold-time").innerText(), /2\.110/);
     const slow = page.locator("#fold-slow");
     await slow.click();
     const first = await page.locator("#fold-time").innerText();
@@ -378,6 +386,11 @@ try {
       first,
     );
     await slow.click();
+    await page.locator("#fold-old").click();
+    await page.locator("#fold-pause", { hasText: "일시정지" }).waitFor();
+    await page.locator("#fold-mode").selectOption("text");
+    assert.ok(await page.locator("#fold-tour").isHidden());
+    assert.ok(await page.locator("#fold-input").isVisible());
     await page.locator("#fold-old").click();
     await page.locator("#fold-pause", { hasText: "일시정지" }).waitFor();
     await page.locator("#tts").click();

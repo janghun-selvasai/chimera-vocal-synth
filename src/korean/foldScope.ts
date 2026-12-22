@@ -1,3 +1,4 @@
+import { checkpoints, type Inspection } from "./foldLesson.ts";
 import type { Utterance } from "./synthesize.ts";
 
 const mint = "#7ce3ca",
@@ -224,4 +225,99 @@ export function spectrum(
     );
     c.fillRect(12 + i * dx, h - 10 - height, Math.max(1, dx - 0.55), height);
   }
+}
+
+export function overview(
+  canvas: HTMLCanvasElement,
+  analysis: Inspection | undefined,
+  time: number,
+  duration: number,
+) {
+  const { c, w, h } = surface(canvas);
+  const x = (t: number) => 12 + ((w - 24) * t) / duration;
+  const top = 48,
+    bottom = h - 23;
+  c.fillStyle = mint;
+  c.fillText("폐 압력", 12, 18);
+  c.fillStyle = orange;
+  c.fillText("접촉 비율", 76, 18);
+  c.fillStyle = pale;
+  c.textAlign = "right";
+  c.fillText("12 cmH₂O / 100%", w - 12, 18);
+  if (!analysis) return;
+  const { series, peak } = analysis;
+  c.textAlign = "center";
+  for (let i = 0; i < duration; i++) {
+    c.fillStyle = "#233745";
+    c.fillRect(x(i), top, 1, bottom - top);
+    c.fillStyle = pale;
+    c.fillText(i + "s", x(i), h - 6);
+  }
+  c.fillStyle = "#233745";
+  c.fillRect(12, bottom, w - 24, 1);
+  for (const [i, at] of checkpoints.entries()) {
+    c.fillStyle = "#20333f";
+    c.fillRect(x(at - 0.12), top, x(0.24) - x(0), bottom - top);
+    c.fillStyle = pale;
+    c.fillText(["①", "②", "③"][i], x(at), 40);
+  }
+  if (peak !== undefined) {
+    c.fillStyle = mint;
+    c.fillRect(x(peak), top, 1, bottom - top);
+    c.fillText("첫 떨림", Math.max(28, x(peak)), 40);
+  }
+  for (const key of ["pressure", "contact"] as const) {
+    c.strokeStyle = key === "pressure" ? mint : orange;
+    c.beginPath();
+    c.lineWidth = 1.8;
+    series.forEach((frame, i) => {
+      const fraction = key === "pressure" ? frame.pressure / 12 : frame.contact;
+      c.lineTo(
+        x(Math.min(i / 100, duration)),
+        bottom - (bottom - top) * fraction,
+      );
+    });
+    c.stroke();
+  }
+  c.fillStyle = "white";
+  c.fillRect(x(time) - 1, top - 4, 2, bottom - top + 8);
+}
+
+// A fixed vertical scale keeps each cycle's growth visible across attacks.
+export function growth(
+  canvas: HTMLCanvasElement,
+  data: Float32Array,
+  peak: number,
+  touch: number | undefined,
+) {
+  const { c, w, h } = surface(canvas);
+  const start = Math.round(peak * 12000) - 120;
+  const x = (i: number) => 12 + ((w - 24) * (i - start)) / 600;
+  c.fillStyle = mint;
+  c.fillText("위쪽", 12, 17);
+  c.fillStyle = orange;
+  c.fillText("아래쪽", 54, 17);
+  c.fillStyle = pale;
+  c.textAlign = "right";
+  c.fillText("첫 떨림 전후 50 ms", w - 12, 17);
+  c.fillStyle = "#33444f";
+  c.fillRect(12, h - 25, w - 24, 1);
+  for (const offset of [0, 1]) {
+    c.strokeStyle = offset ? mint : orange;
+    c.lineWidth = 1.6;
+    c.beginPath();
+    for (let i = start; i <= start + 600; i++)
+      c.lineTo(x(i), h - 25 - 34 * (data[i * 4 + offset] ?? 0));
+    c.stroke();
+  }
+  function mark(t: number, label: string, right: boolean) {
+    const pos = x(Math.round(t * 12000));
+    if (pos > w - 12) return;
+    c.fillStyle = pale;
+    c.fillRect(pos, 26, 1, h - 46);
+    c.textAlign = right ? "right" : "left";
+    c.fillText(label, pos + (right ? -3 : 3), h - 6);
+  }
+  mark(peak, "첫 떨림", true);
+  if (touch !== undefined) mark(touch, "접촉", x(touch * 12000) > w - 46);
 }
