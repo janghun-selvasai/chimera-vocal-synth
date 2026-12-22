@@ -90,6 +90,8 @@ function prepareGestures(
 /** Optional capture of the source and glottal port, with the same score for both models. */
 export interface FoldExperiment {
   mechanical: boolean;
+  /** Pulse shape only. The mechanical spring ratio and the score stay fixed. */
+  shapeTension?: (seconds: number) => number;
   mass: number;
   tension: number;
   contact: number;
@@ -226,9 +228,21 @@ export async function synthesize(
         end: s.t1 - timeOffset,
       })),
     };
+    let previousShape = 0.5; // DEFAULT_SOURCE.tension
     let lastYield = performance.now();
     for (let i = 0; i < samples.length; i += STRIDE) {
       const size = Math.min(STRIDE, samples.length - i);
+      const shape = folds?.shapeTension?.(i / RATE);
+      if (shape !== undefined && shape !== previousShape) {
+        previousShape = shape;
+        const patch = new Float64Array(
+          x.memory.buffer,
+          x.engine_values(h),
+          32,
+        ).fill(NaN);
+        patch[4] = shape;
+        x.engine_set_source(h);
+      }
       const p = folds
         ? x.engine_render_folds(h, size)
         : x.engine_render(h, size);

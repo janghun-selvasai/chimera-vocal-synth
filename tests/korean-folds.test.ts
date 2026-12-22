@@ -62,3 +62,86 @@ test("zero lung pressure leaves the sustained vowel unvoiced", async () => {
     take.samples.slice(24000, 48000).every((x) => Math.abs(x) < 0.0001),
   ).toBe(true);
 });
+
+const {
+  foldLesson,
+  inspectLesson,
+  compareWindows,
+  registerShape,
+  checkpoints,
+  breathStart,
+  excerpt,
+} = await import("../src/korean/foldLesson.ts");
+function renderLesson(
+  body: "male" | "female" | "child",
+  change = true,
+  attack = 0.32,
+  pressure = 7.2,
+) {
+  return synthesize(
+    "아",
+    false,
+    signal,
+    body,
+    {
+      f0: { male: 112, female: 205, child: 285 }[body],
+      folds: {
+        ...options,
+        mechanical: true,
+        pressure,
+        shapeTension: change ? registerShape : undefined,
+      },
+      shapePlan: (p) => foldLesson(p, body, change, attack),
+    },
+    "studio",
+    { mode: "level" },
+  );
+}
+for (const body of ["male", "female", "child"] as const) {
+  test(
+    "contact recovers at a sustained pitch, " + body,
+    async () => {
+      const change = await renderLesson(body);
+      const report = inspectLesson(change);
+      expect(report.peak!).toBeGreaterThan(breathStart);
+      expect(report.touch!).toBeGreaterThan(report.peak!);
+      expect(report.touch! - report.peak!).toBeLessThan(0.025);
+      const [before, middle, after] = checkpoints.map(
+        (t) => report.series[Math.round(t * 100)],
+      );
+      expect(before.contact - middle.contact).toBeGreaterThan(0.1);
+      expect(Math.abs(before.contact - after.contact)).toBeLessThan(0.05);
+      expect(Math.abs(middle.hz / before.hz - 1)).toBeLessThan(0.025);
+      const pristine = change.samples.slice();
+      const comparison = compareWindows(change)!;
+      const size = Math.round(excerpt * change.rate);
+      const power = (offset: number) =>
+        comparison.samples
+          .slice(offset, offset + size)
+          .reduce((sum, x) => sum + x * x, 0);
+      expect(
+        power(0) / power(Math.round(change.rate * (excerpt + 0.08))),
+      ).toBeCloseTo(1, 5);
+      expect(comparison.samples.every((x) => Math.abs(x) <= 0.801)).toBe(true);
+      expect(change.samples.every((x, i) => x === pristine[i])).toBe(true);
+      if (body === "male") {
+        const hold = await renderLesson(body, false);
+        expect(
+          hold.samples.slice(0, 72000).every((x, i) => x === change.samples[i]),
+        ).toBe(true);
+        expect(inspectLesson(hold).series[211].contact).toBeGreaterThan(
+          middle.contact + 0.1,
+        );
+      }
+    },
+    30000,
+  );
+}
+test("faster pressure ramp brings onset forward; silent posture changes are not voicing", async () => {
+  const quick = inspectLesson(await renderLesson("male", true, 0.035));
+  expect(quick.peak!).toBeLessThan(breathStart + 0.12);
+  const silent = await renderLesson("male", true, 0.32, 0);
+  expect(inspectLesson(silent).peak).toBeUndefined();
+  expect(inspectLesson(silent).touch).toBeUndefined();
+  expect(compareWindows(silent)).toBeUndefined();
+}, 30000);
