@@ -572,6 +572,22 @@ nav [role="tab"][aria-selected="true"] {
 .song-settings,.song-row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .song-settings label { display:flex; align-items:center; flex-direction:row; gap:7px; font-size:14px; }
 .song-settings select { width:auto; }
+.song-colors {margin:10px 0}
+#song-work .song-colors select {font-size:14px;padding:8px;max-width:100%}
+#song-work .song-colors label {min-width:0}
+#song-res {color:var(--mint);font-variant-numeric:tabular-nums;font-size:13px;min-height:1.5em}
+#high-read {flex-wrap:wrap}
+#high-poses {align-items:center;gap:8px}
+#high-poses[hidden]{display:none}
+#high-poses button {font-size:14px;padding:6px 12px;}
+#high-fixed[aria-pressed=true]{border-color:var(--mint);color:var(--mint)}
+#high-auto[aria-pressed=true]{border-color:#ffb67c;color:#ffb67c}
+#fold-observe{margin:12px 0 4px;padding:12px 14px;border-radius:10px;background:#122832;line-height:1.55}
+#fold-observe p {margin:0;font-size:14px;word-break:keep-all}
+#fold-observe #fold-change {margin-top:6px;color:var(--mint);font-variant-numeric:tabular-nums}
+#song-work #song-expression {max-width:176px}
+#song-work #song-tune {max-width:130px}
+#high-read span {overflow-wrap:anywhere}
 #song-vibrato { width:17px; height:17px; margin:0; padding:0; }
 .song-settings label { white-space:nowrap; }
 #song-panel input { accent-color:var(--mint); }

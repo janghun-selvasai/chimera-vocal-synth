@@ -1,3 +1,7 @@
+import { tuneVowels, tractAt } from "./performance.ts";
+import { VoiceModel } from "../ui/analysis.ts";
+import { PRESETS } from "../ui/body.ts";
+type Series = ReturnType<typeof tractAt>[];
 import { lines, type anthemScore } from "./anthem.ts";
 import {
   matchPair,
@@ -26,7 +30,10 @@ function draw(
   p: Practice,
   takes: Utterance[],
   time: number,
+  traces: Series[],
+  focus: number,
 ) {
+  const tract = traces.length > 0;
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
   if (!w || !h) return;
@@ -44,18 +51,23 @@ function draw(
   const x = (t: number) => 8 + ((w - 16) * t) / duration(p);
   const y = (hz: number) =>
     Math.min(119, Math.max(28, 85 - 66 * Math.log2(hz / p.high.hz)));
-  const left = x(p.high.start - p.start),
-    right = x(p.highEnd - p.start);
+  const segment = p.plan.segments.filter((s) => s.kind === "vowel")[focus];
+  const left = x(segment.t0),
+    right = x(segment.t1);
   c.fillStyle = "#203943";
   c.fillRect(left, 27, right - left, 178);
   c.font = "12px system-ui";
   c.textAlign = "left";
   c.fillStyle = "#d5e2e8";
-  c.fillText("성대 진동수", 8, 16);
-  c.fillText("폐 압력", 8, 145);
+  c.fillText(tract ? "첫 공명 F1" : "성대 진동수", 8, 16);
+  c.fillText(tract ? "턱 열림 · 모델값" : "폐 압력", 8, 145);
   c.textAlign = "right";
-  c.fillText("목표 " + Math.round(p.high.hz) + " Hz", w - 8, 16);
-  c.fillText("0 – 8 cmH₂O", w - 8, 145);
+  c.fillText(
+    tract ? "0 – 1200 Hz" : "목표 " + Math.round(p.high.hz) + " Hz",
+    w - 8,
+    16,
+  );
+  c.fillText(tract ? "0 – 2.6" : "0 – 8 cmH₂O", w - 8, 145);
   c.textAlign = "center";
   for (const t of [121, 205]) {
     c.fillStyle = "#345362";
@@ -66,6 +78,7 @@ function draw(
       b = x(Math.min(n.end - p.start, p.plan.end));
     c.fillStyle = n === p.high ? "white" : "#c8d7e0";
     c.fillText(lines[n.line].replaceAll(" ", "")[n.syllable], (a + b) / 2, 225);
+    if (tract) continue;
     c.setLineDash([4, 4]);
     c.strokeStyle = "#d5e2e8";
     c.lineWidth = 1;
@@ -82,11 +95,18 @@ function draw(
       c.beginPath();
       let connected = false;
       take.frames.forEach(({ t }, j) => {
-        if (pitch && (!t.f0 || t.voicing < 0.35)) {
+        const point = traces[k]?.[j];
+        if (tract ? !point : pitch && (!t.f0 || t.voicing < 0.35)) {
           connected = false;
           return;
         }
-        const ordinate = pitch ? y(t.f0) : 205 - 7 * t.pLung;
+        const ordinate = point
+          ? pitch
+            ? 121 - (point.f1 * 94) / 1200
+            : 205 - (56 * point.jaw) / 2.6
+          : pitch
+            ? y(t.f0)
+            : 205 - 7 * t.pLung;
         if (connected) c.lineTo(x(j / 100), ordinate);
         else c.moveTo(x(j / 100), ordinate);
         connected = true;
@@ -114,7 +134,24 @@ export function setupCompare(
     origin = 0;
   let takes: Utterance[] = [],
     matched: Float32Array<ArrayBuffer>[] = [];
-  let open = false;
+  let open = false,
+    resonance = false;
+  let traces: Series[] = [];
+  let focus = 0;
+  const focusWord = () => {
+    const n = p.notes[focus];
+    return lines[n.line].replaceAll(" ", "")[n.syllable];
+  };
+  const label = (i: number) =>
+    resonance ? ["기본 입모양", "자동 조절"][i] : names[styles[i]];
+  const originals = ["heading", "info", "caption"].map(
+    (k) => get(k).textContent,
+  );
+  const aria = get("graph").getAttribute("aria-label")!;
+  const mid = (note: number) => {
+    const v = p.plan.segments.filter((s) => s.kind === "vowel")[note];
+    return (v.t0 + v.t1) / 2;
+  };
   const canvas = get<HTMLCanvasElement>("graph"),
     seek = get<HTMLInputElement>("seek"),
     save = get<HTMLAnchorElement>("save");
@@ -155,7 +192,7 @@ export function setupCompare(
         " cmH₂O"
       : "같은 구절을 두 가지 발성으로 비교합니다.";
     song("phase").textContent = frame
-      ? names[styles[selected]] + " · " + time.toFixed(2) + "초"
+      ? label(selected) + " · " + time.toFixed(2) + "초"
       : "고음 비교";
     styles.forEach((key, i) =>
       button(key).setAttribute(
@@ -164,7 +201,16 @@ export function setupCompare(
       ),
     );
     seek.value = String(time);
-    draw(canvas, p, takes, time);
+    const ix = Math.round(time * 100);
+    const point = traces[selected]?.[ix];
+    song("res").textContent = point
+      ? "F1 " + point.f1 + " · F2 " + point.f2 + " Hz"
+      : "";
+    draw(canvas, p, takes, time, traces, focus);
+    get("poses").hidden = !resonance || !traces.length;
+    ["fixed", "auto"].forEach((k, i) =>
+      button(k).setAttribute("aria-pressed", String(selected === i)),
+    );
     const values = get("read");
     if (!takes.length) values.replaceChildren();
     for (const [i, take] of takes.entries()) {
@@ -173,13 +219,25 @@ export function setupCompare(
       const span =
         (values.children[i] as HTMLElement) ?? document.createElement("span");
       span.style.color = ink[i];
-      span.textContent =
-        names[styles[i]] +
-        "　" +
-        (f.voicing > 0.35 && f.f0 ? Math.round(f.f0) + " Hz" : "—") +
-        " · " +
-        f.pLung.toFixed(1) +
-        " cmH₂O";
+      const r = traces[i]?.[ix];
+      span.textContent = resonance
+        ? label(i) +
+          (r
+            ? "　F1 " +
+              r.f1 +
+              " Hz · F2 " +
+              r.f2 +
+              " Hz · 턱 " +
+              r.jaw.toFixed(2) +
+              " · 혀 높이 " +
+              r.tongue.toFixed(2)
+            : "　모음 밖")
+        : label(i) +
+          "　" +
+          (f.voicing > 0.35 && f.f0 ? Math.round(f.f0) + " Hz" : "—") +
+          " · " +
+          f.pLung.toFixed(1) +
+          " cmH₂O";
       if (!span.isConnected) values.append(span);
     }
   }
@@ -200,6 +258,7 @@ export function setupCompare(
     stop();
     open = false;
     takes = [];
+    traces = [];
     matched = [];
     if (!save.hidden) URL.revokeObjectURL(save.href);
     save.hidden = true;
@@ -208,10 +267,9 @@ export function setupCompare(
   // Splice only on playback. Retain the local time map for the vocal tract.
   function build(order: number[], only: boolean) {
     const rate = takes[0].rate;
-    const from = only ? Math.round((p.high.start - p.start) * rate) : 0;
-    const to = only
-      ? Math.round((p.highEnd - p.start) * rate)
-      : matched[0].length;
+    const seg = p.plan.segments.filter((s) => s.kind === "vowel")[focus];
+    const from = only ? Math.round(seg.t0 * rate) : 0;
+    const to = only ? Math.round(seg.t1 * rate) : matched[0].length;
     const size = to - from,
       gap = Math.round(0.28 * rate);
     const samples = new Float32Array(
@@ -229,11 +287,49 @@ export function setupCompare(
     });
     return { samples, rate, from, size, gap };
   }
-  function show() {
+  function show(tract = resonance) {
     leave();
+    resonance = tract;
+    get("section").textContent = tract ? "비교할 구절" : "최고음 구간";
+    get("only").textContent = tract ? "차이 큰 모음 듣기" : "고음만 듣기";
+    get("play").textContent = tract
+      ? "고정 → 자동 듣기"
+      : "숙련자 → 초보자 듣기";
+    get("heading").textContent = tract
+      ? "모음에 따라 달라지는 공명"
+      : originals[0];
+    get("info").textContent = tract
+      ? "선은 모음을 내는 동안의 첫 공명과 턱 열림입니다. F1과 F2는 성도 단면으로 계산한 첫 두 공명 주파수입니다. 턱과 혀 높이는 모형 좌표로, 값이 클수록 턱이 열리거나 혀가 높아집니다."
+      : originals[1];
+    get("caption").textContent = tract
+      ? "같은 숙련자 발성으로 부릅니다. 고정은 모음마다 원래 입모양을 유지하고, 자동은 음높이에 맞춰 턱·혀·입술을 움직입니다. 두 소리의 평균 음량을 맞췄습니다."
+      : originals[2];
+    canvas.setAttribute(
+      "aria-label",
+      tract
+        ? "두 입모양의 첫 공명 주파수와 턱 열림. 눌러 같은 시점 비교"
+        : aria,
+    );
+    styles.forEach((key, i) => {
+      const b = button(key);
+      b.querySelector("strong")!.textContent = label(i) + " 듣기";
+      b.querySelector("span")!.textContent = (
+        tract
+          ? ["모음별 고정", "음높이에 맞춤"]
+          : ["고른 숨", "강하게 밀어낸 숨"]
+      )[i];
+    });
+    get("legend").innerHTML =
+      "<b>━ " +
+      label(0) +
+      "</b>　<i>━ " +
+      label(1) +
+      "</i>" +
+      (tract ? "" : "　┄ 목표음");
     open = true;
     stage.resetTrails();
     p = rehearsal(music(), index, "trained");
+    focus = p.notes.indexOf(p.high);
     time = p.high.start - p.start;
     selected = 1;
     seek.disabled = true;
@@ -249,8 +345,9 @@ export function setupCompare(
       " · " +
       Math.round(p.high.hz) +
       " Hz";
-    get("explain").textContent =
-      "합성 후 그래프를 눌러 두 조건의 같은 시점에서 성대 진동수와 폐 압력을 확인하세요.";
+    get("explain").textContent = tract
+      ? "모음마다 두 입모양의 F1을 비교합니다. 재생을 마치면 차이가 가장 큰 모음을 표시합니다."
+      : "합성 후 그래프를 눌러 두 조건의 같은 시점에서 성대 진동수와 폐 압력을 확인하세요.";
     for (const key of styles) get(key + "-data").textContent = "계산 전";
     status.textContent = "듣기를 누르면 두 발성을 합성합니다.";
     render();
@@ -268,11 +365,13 @@ export function setupCompare(
       if (!takes.length) {
         const pair: Utterance[] = [];
         for (const key of styles) {
-          const phrase = rehearsal(music(), index, key);
+          const phrase = rehearsal(music(), index, resonance ? "trained" : key);
           status.textContent =
-            names[key] + "의 ‘" + phrases[index].words + "’ 합성 중…";
+            label(pair.length) + "의 ‘" + phrases[index].words + "’ 합성 중…";
           const result = await synthesize(
-            phrase.plan,
+            resonance && pair.length
+              ? tuneVowels(phrase.plan, who())
+              : phrase.plan,
             false,
             current.signal,
             who(),
@@ -284,25 +383,67 @@ export function setupCompare(
         }
         matched = matchPair(pair);
         takes = pair;
-        const stats = pair.map((t) => measureHigh(t, p));
-        for (const [i, s] of stats.entries())
-          get(styles[i] + "-data").textContent =
-            "음이 튄 시간 " + s.deviating + " ms";
-        const b = stats[1];
-        get("explain").textContent =
-          "‘" +
-          phrases[index].syllable +
-          "’에서 최고 폐 압력은 숙련자 " +
-          stats[0].pressure.toFixed(1) +
-          ", 초보자 " +
-          b.pressure.toFixed(1) +
-          " cmH₂O입니다. " +
-          (b.deviating
-            ? "초보자 조건에서 빠른 진동이 우세해지며 약 " +
-              Math.round(b.peak) +
-              " Hz까지 올라갑니다."
-            : "이 조건에서는 뚜렷한 음의 전환이 없습니다.") +
-          " 그래프를 눌러 같은 시점을 비교하세요.";
+        if (resonance) {
+          const model = new VoiceModel(PRESETS[who()], 48000);
+          try {
+            traces = pair.map((take) =>
+              take.frames.map((_, j) => tractAt(model, take, j / 100)),
+            );
+          } finally {
+            model.dispose();
+          }
+          let delta = -1;
+          p.notes.forEach((_, i) => {
+            const j = Math.round(mid(i) * 100);
+            const a = traces[0][j],
+              b = traces[1][j];
+            if (a && b && Math.abs(a.f1 - b.f1) > delta) {
+              focus = i;
+              delta = Math.abs(a.f1 - b.f1);
+            }
+          });
+          get("target").textContent = "F1 차이 최대 · ‘" + focusWord() + "’";
+          get("only").textContent = "‘" + focusWord() + "’ 모음 듣기";
+          const at = Math.round(mid(focus) * 100);
+          for (const [i, key] of styles.entries())
+            get(key + "-data").textContent =
+              "‘" + focusWord() + "’ F1 " + (traces[i][at]?.f1 ?? "—") + " Hz";
+          const details = p.notes.map((n, i) => {
+            const j = Math.round(mid(i) * 100);
+            const a = traces[0][j],
+              b = traces[1][j];
+            if (!a || !b) return "";
+            return (
+              lines[n.line].replaceAll(" ", "")[n.syllable] +
+              " " +
+              a.f1 +
+              " → " +
+              b.f1
+            );
+          });
+          get("explain").textContent =
+            "모음 중앙의 F1 (Hz)　" + details.filter(Boolean).join("　·　");
+        } else {
+          const stats = pair.map((t) => measureHigh(t, p));
+          for (const [i, s] of stats.entries())
+            get(styles[i] + "-data").textContent =
+              "음이 튄 시간 " + s.deviating + " ms";
+          const b = stats[1];
+          get("explain").textContent =
+            "‘" +
+            phrases[index].syllable +
+            "’에서 최고 폐 압력은 숙련자 " +
+            stats[0].pressure.toFixed(1) +
+            ", 초보자 " +
+            b.pressure.toFixed(1) +
+            " cmH₂O입니다. " +
+            (b.deviating
+              ? "초보자 조건에서 빠른 진동이 우세해지며 약 " +
+                Math.round(b.peak) +
+                " Hz까지 올라갑니다."
+              : "이 조건에서는 뚜렷한 음의 전환이 없습니다.") +
+            " 그래프를 눌러 같은 시점을 비교하세요.";
+        }
         seek.disabled = false;
         save.href = speechUrl({
           ...takes[0],
@@ -313,7 +454,7 @@ export function setupCompare(
           who() +
           "-" +
           phrases[index].words +
-          "-숙련자-초보자.wav";
+          (resonance ? "-공명.wav" : "-숙련자-초보자.wav");
         save.hidden = false;
       }
       const { samples, rate, from, size, gap } = build(order, only);
@@ -329,8 +470,12 @@ export function setupCompare(
       node.onended = () => {
         stop();
         selected = order.at(-1)!;
-        time = measureHigh(takes[selected], p).center;
-        status.textContent = "재생 완료 · 마지막 발성의 고음에서 멈췄습니다.";
+        time = resonance ? mid(focus) : measureHigh(takes[selected], p).center;
+        status.textContent = resonance
+          ? "재생 완료 · ‘" +
+            focusWord() +
+            "’에서 멈췄습니다. 아래에서 두 단면을 바꿔 보세요."
+          : "재생 완료 · 마지막 발성의 고음에서 멈췄습니다.";
         render();
       };
       origin = ctx.currentTime;
@@ -348,9 +493,13 @@ export function setupCompare(
           selected = order[pass];
           stage.resetTrails();
           status.textContent =
-            names[styles[selected]] +
+            label(selected) +
             " · " +
-            (only ? "고음만" : phrases[index].words) +
+            (only
+              ? resonance
+                ? focusWord()
+                : "고음만"
+              : phrases[index].words) +
             " 재생 중";
         }
         time = (from + Math.min(offset, size - 1)) / rate;
@@ -381,6 +530,13 @@ export function setupCompare(
     status.textContent = "선택한 시점 · " + time.toFixed(2) + "초";
     render();
   }
+  ["fixed", "auto"].forEach(
+    (k, i) =>
+      (button(k).onclick = () => {
+        selected = i;
+        jump(time);
+      }),
+  );
   seek.oninput = () => jump(seek.valueAsNumber);
   canvas.onclick = (e) =>
     jump(((e.offsetX - 8) / (canvas.clientWidth - 16)) * duration(p));

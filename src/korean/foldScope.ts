@@ -233,18 +233,20 @@ export function overview(
   analysis: Inspection | undefined,
   time: number,
   duration: number,
+  pitch = false,
 ) {
   const { c, w, h } = surface(canvas);
   const x = (t: number) => 12 + ((w - 24) * t) / duration;
   const top = 48,
     bottom = h - 23;
   c.fillStyle = mint;
-  c.fillText("폐 압력", 12, 18);
+  c.fillText(pitch ? "진동수" : "폐 압력", 12, 18);
   c.fillStyle = orange;
   c.fillText("접촉 비율", 76, 18);
   c.fillStyle = pale;
   c.textAlign = "right";
-  c.fillText("12 cmH₂O / 100%", w - 12, 18);
+  const center = analysis?.series[140]?.hz ?? 0;
+  c.fillText(pitch ? "±100센트 / 100%" : "12 cmH₂O / 100%", w - 12, 18);
   if (!analysis) return;
   const { series, peak } = analysis;
   c.textAlign = "center";
@@ -272,7 +274,17 @@ export function overview(
     c.beginPath();
     c.lineWidth = 1.8;
     series.forEach((frame, i) => {
-      const fraction = key === "pressure" ? frame.pressure / 12 : frame.contact;
+      const fraction =
+        key === "contact"
+          ? frame.contact
+          : !pitch
+            ? frame.pressure / 12
+            : !center || !frame.hz
+              ? 0
+              : Math.min(
+                  1,
+                  Math.max(0, 0.5 + 6 * Math.log2(frame.hz / center)),
+                );
       c.lineTo(
         x(Math.min(i / 100, duration)),
         bottom - (bottom - top) * fraction,

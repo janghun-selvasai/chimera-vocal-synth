@@ -347,7 +347,8 @@
             <p class="song-credit">안익태 작곡 · CHIMERA 무반주 독창</p>
             <div class="song-mode" aria-label="노래 실험 선택">
               <button id="song-whole" aria-pressed="true">전체 노래</button>
-              <button id="song-compare" aria-pressed="false">숙련자 · 초보자 고음 비교</button>
+              <button id="song-compare" aria-pressed="false">숙련자 · 초보자</button>
+              <button id="song-resonance" aria-pressed="false">공명 비교</button>
             </div>
             <div class="song-settings">
               <label>노래 음색
@@ -360,6 +361,14 @@
               <label><input id="song-vibrato" type="checkbox" checked /> 비브라토</label>
             </div>
             <div id="song-full">
+            <div class="song-settings song-colors">
+              <label>공명
+                <select id="song-tune"><option value="auto">자동 조절</option><option value="fixed">모음별 고정</option></select>
+              </label>
+              <label>표현
+                <select id="song-expression"><option value="lyric">서정적으로</option><option value="bold">힘차게</option><option value="plain">담담하게 · 들숨 끄기</option></select>
+              </label>
+            </div>
             <label class="song-style">발성
               <select id="song-style">
                 <option value="original">기본 독창</option>
@@ -376,7 +385,7 @@
             <div id="song-lines" aria-label="가사 줄 선택"></div>
             </div>
             <div id="high-panel" hidden>
-              <div class="song-row"><h3>최고음 구간</h3><b id="high-target"></b></div>
+              <div class="song-row"><h3 id="high-section">최고음 구간</h3><b id="high-target"></b></div>
               <div id="high-phrases" class="song-mode" aria-label="비교할 가사 선택"></div>
               <div id="high-both">
                 <button class="primary" id="high-play">숙련자 → 초보자 듣기</button>
@@ -388,7 +397,7 @@
                 <button id="high-trained"><strong>숙련자 듣기</strong><span>고른 숨</span><b id="high-trained-data"></b></button>
                 <button id="high-beginner"><strong>초보자 듣기</strong><span>강하게 밀어낸 숨</span><b id="high-beginner-data"></b></button>
               </div>
-              <p class="caption">같은 악보와 성대 모델에서 고음의 호흡만 달리한 예시입니다. 두 구간의 평균 음량을 맞춰 재생합니다.</p>
+              <p id="high-caption" class="caption">같은 악보와 성대 모델에서 고음의 호흡만 달리한 예시입니다. 두 구간의 평균 음량을 맞춰 재생합니다.</p>
             </div>
           </div>
           <figure class="mouth-stage">
@@ -396,17 +405,22 @@
             <canvas id="song-head" aria-label="노래하는 동안의 성도 단면과 기류"></canvas>
             <div id="song-readout">
               <strong id="song-syllable">동</strong>
-              <div><span id="song-note"></span><br /><span id="song-flow"></span></div>
+              <div><span id="song-note"></span><br /><span id="song-flow"></span><div id="song-res"></div></div>
             </div>
           </figure>
         </div>
         <section class="song-score" id="high-result" hidden>
-          <div class="song-row"><h2>고음에서 숨과 음높이의 관계</h2><span id="high-legend"><b>━ 숙련자</b>　<i>━ 초보자</i>　┄ 목표음</span></div>
+          <div class="song-row"><h2 id="high-heading">고음에서 숨과 음높이의 관계</h2><span id="high-legend"><b>━ 숙련자</b>　<i>━ 초보자</i>　┄ 목표음</span></div>
           <canvas id="high-graph" aria-label="선택한 구절의 숙련자와 초보자 음높이, 폐 압력과 악보. 클릭하면 두 조건의 같은 시점을 비교합니다."></canvas>
           <input id="high-seek" type="range" step="0.01" min="0" max="1" value="0" disabled aria-label="두 발성의 비교 시점" />
+          <div id="high-poses" class="song-mode" hidden>
+            <button id="high-fixed" aria-pressed="false">고정 단면</button>
+            <button id="high-auto" aria-pressed="true">자동 단면</button>
+            <span class="caption">같은 시점에서 단면 전환</span>
+          </div>
           <div id="high-read" class="song-row"></div>
           <p id="high-explain" class="caption"></p>
-          <p class="caption">색칠한 구간은 최고음의 모음입니다. 음이 튄 시간은 빠른 진동이 우세하고 목표음보다 3반음 이상 높았던 시간을 합산합니다. 실제 가수의 숙련도를 판정하는 기준은 아닙니다.</p>
+          <p id="high-info" class="caption">색칠한 구간은 최고음의 모음입니다. 음이 튄 시간은 빠른 진동이 우세하고 목표음보다 3반음 이상 높았던 시간을 합산합니다. 실제 가수의 숙련도를 판정하는 기준은 아닙니다.</p>
         </section>
         <section class="song-score" id="song-score">
           <div class="song-row"><h2 id="song-bar">1–4마디</h2>
@@ -429,9 +443,17 @@
             <p id="fold-intro">‘아’의 음을 올리고, 같은 높이에서 성대 접촉을 풀었다가 다시 모읍니다.</p>
             <div class="fold-pair fold-select">
               <label>발성<select id="fold-mode">
-                <option value="break">음 뒤집힘</option><option value="transition">진성 ↔ 가성</option><option value="text">말하기</option><option value="level">긴 모음 ‘아’</option>
+                <option value="break">음 뒤집힘</option><option value="transition">진성 ↔ 가성</option><option value="mix">믹스보이스</option><option value="nasal">비성</option>
+                <option value="airy">숨 섞인 소리</option><option value="pressed">눌러 내는 소리</option>
+                <option value="vibrato">비브라토</option><option value="text">말하기</option><option value="level">긴 모음 ‘아’</option>
                 <option value="melody">선율로 부르기</option><option value="anthem">애국가 1절과 후렴</option></select></label>
               <label>음색<select id="fold-voice"><option value="male">성인 남성</option><option value="female">성인 여성</option><option value="child">아동</option></select></label>
+            </div>
+            <div id="fold-color" hidden>
+              <label><span><span id="fold-amount-name"></span><output id="fold-amount-value"></output></span>
+                <input id="fold-amount" type="range" min="0" max="100" step="5" value="60" /></label>
+              <label id="fold-speed-wrap"><span>떨림 속도 <output id="fold-speed-value"></output></span><input id="fold-speed" type="range" min="3" max="8" step="0.25" value="5.5" /></label>
+              <small>슬라이더를 놓으면 가운데 구간을 다시 계산합니다.</small>
             </div>
             <label id="fold-attack"><span>숨을 올리는 시간 <output id="fold-r-value">320 ms</output></span><input aria-label="숨을 올리는 시간" id="fold-r" type="range" min="35" max="440" step="5" value="320" /></label>
             <label id="fold-words" hidden>한글 문장<input type="text" id="fold-input" maxlength="72" value="바람이 불어요." /></label>
@@ -482,6 +504,7 @@
               </div>
               <div class="song-row"><button id="fold-match" disabled>① → ② 음량 맞춰 듣기</button><span id="fold-now"></span></div>
             </div>
+            <div id="fold-observe" hidden><p id="fold-color-note" class="caption"></p><p id="fold-change"></p></div>
             <canvas id="fold-view" aria-label="성대 위쪽과 아래쪽의 열림, 성문을 통과하는 공기"></canvas>
             <div class="fold-read"><span>진동수<b id="fold-hz">—</b></span><span>성문 면적<b id="fold-area">—</b></span><span>성문 기류<b id="fold-flow">—</b></span></div>
             <div id="fold-anatomy"></div>

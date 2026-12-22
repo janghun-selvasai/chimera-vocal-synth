@@ -1,5 +1,6 @@
 import { setupCompare } from "./singCompare.ts";
-import { breathing, singerSource, type Singer } from "./highNotes.ts";
+import { performancePlan, type Expression } from "./performance.ts";
+import { singerSource, type Singer } from "./highNotes.ts";
 import { NEUTRAL } from "../wasm/engine.ts";
 import type { BodyName } from "../worklet/protocol.ts";
 import { PRESETS } from "../ui/body.ts";
@@ -53,6 +54,8 @@ export function setupSong() {
   });
   let music = anthemScore(who(), vibrato.checked);
   let ctx: AudioContext | undefined;
+  const tune = get<HTMLSelectElement>("tune"),
+    expression = get<HTMLSelectElement>("expression");
   const style = get<HTMLSelectElement>("style");
   const singer = () => style.value as Singer | "original";
   const comparison = setupCompare(
@@ -61,7 +64,9 @@ export function setupSong() {
     () => music,
     () => (ctx ??= new AudioContext()),
   );
-  let comparing = new URLSearchParams(location.search).get("high") === "1";
+  const query = new URLSearchParams(location.search);
+  let resonance = query.get("resonance") === "1";
+  let comparing = resonance || query.get("high") === "1";
   const hint = get("hint").textContent;
   const queued = new Set<AudioBufferSourceNode>();
   let take: Utterance | undefined, pending: AbortController | undefined;
@@ -169,15 +174,33 @@ export function setupSong() {
     const seg = take?.segments.find(
       (s) => position >= s.start && position < s.end,
     );
-    get("phase").textContent = ended
-      ? "완료"
-      : !frame
-        ? "악보 미리보기"
-        : seg
-          ? " /" + (seg.displayIpa ?? seg.ipa) + "/ "
-          : ready
-            ? "발성 준비"
-            : "쉼";
+    const inhale = t && t.pLung < -0.05;
+    const peaks =
+      frame && seg?.kind === "vowel" && t && t.voicing > 0.35
+        ? stage.formantsAt(frame.pose)
+        : undefined;
+    get("res").textContent = peaks?.[1]
+      ? "F1 " +
+        Math.round(peaks[0]) +
+        " · F2 " +
+        Math.round(peaks[1]) +
+        " Hz · 폐 압력 " +
+        t!.pLung.toFixed(1) +
+        " cmH₂O"
+      : t
+        ? "폐 압력 " + t.pLung.toFixed(1) + " cmH₂O"
+        : "";
+    get("phase").textContent = inhale
+      ? "들숨"
+      : ended
+        ? "완료"
+        : !frame
+          ? "악보 미리보기"
+          : seg
+            ? " /" + (seg.displayIpa ?? seg.ipa) + "/ "
+            : ready
+              ? "발성 준비"
+              : "쉼";
     get("syllable").textContent = selected ? text[row][selected.syllable] : "·";
     get("note").textContent = selected
       ? pitchName(selected.midi) + " · 목표 " + Math.round(selected.hz) + " Hz"
@@ -302,7 +325,13 @@ export function setupSong() {
       pending = job;
       const mode = singer();
       const result = await synthesize(
-        mode === "original" ? music.plan : breathing(music, mode),
+        performancePlan(
+          music,
+          who(),
+          mode,
+          tune.value === "auto",
+          expression.value as Expression,
+        ),
         false,
         job.signal,
         who(),
@@ -330,6 +359,10 @@ export function setupSong() {
         "CHIMERA-애국가-" +
         who() +
         (mode === "original" ? "" : "-" + mode) +
+        "-" +
+        tune.value +
+        "-" +
+        expression.value +
         ".wav";
       save.hidden = false;
       schedule();
@@ -370,7 +403,11 @@ export function setupSong() {
     stage.setBody(PRESETS[who()]);
     stage.resetTrails();
     get("whole").setAttribute("aria-pressed", String(!comparing));
-    get("compare").setAttribute("aria-pressed", String(comparing));
+    get("compare").setAttribute(
+      "aria-pressed",
+      String(comparing && !resonance),
+    );
+    get("resonance").setAttribute("aria-pressed", String(resonance));
     get("full").hidden = get("score").hidden = comparing;
     document.getElementById("high-panel")!.hidden = document.getElementById(
       "high-result",
@@ -379,8 +416,18 @@ export function setupSong() {
       singer() === "original"
         ? hint
         : "‘하느님이’의 하, ‘삼천리’의 천, ‘대한 사람’의 대에서 악보와 실제 진동수를 비교하세요. 두 발성은 고음의 호흡만 다르게 설정한 예시입니다.";
-    if (comparing) comparison.show();
-    else render();
+    if (comparing) comparison.show(resonance);
+    else {
+      get("hint").textContent +=
+        " " +
+        (expression.value === "plain"
+          ? "들숨을 생략하고 악보대로 부릅니다."
+          : expression.value === "lyric"
+            ? "줄 사이에 숨을 마시고 ‘우리나라’와 ‘무궁화’를 살려 부릅니다."
+            : "‘만세’와 ‘보전하세’의 첫 음절을 더 힘주어 부릅니다.") +
+        " F1과 F2는 모음을 낼 때 성도의 첫 두 공명 주파수입니다.";
+      render();
+    }
   }
   function reset() {
     stop();
@@ -396,8 +443,9 @@ export function setupSong() {
     stop();
     show();
   }
-  function switchView(next: boolean) {
-    if (comparing === next) return;
+  function switchView(next: boolean, tract = false) {
+    if (comparing === next && resonance === tract) return;
+    resonance = tract;
     stop();
     cancelRender();
     comparison.leave();
@@ -407,6 +455,8 @@ export function setupSong() {
   }
   get("whole").onclick = () => switchView(false);
   get("compare").onclick = () => switchView(true);
+  get("resonance").onclick = () => switchView(true, true);
+  tune.onchange = expression.onchange = reset;
   style.onchange = reset;
   voice.onchange = reset;
   vibrato.onchange = reset;

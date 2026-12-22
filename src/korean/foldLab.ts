@@ -1,3 +1,4 @@
+import { colors, isColor, colorPlan, colorTension } from "./voiceColor.ts";
 import type { BodyName } from "../worklet/protocol.ts";
 import { call } from "../wasm/chimera.ts";
 import type { Plan } from "../wasm/engine.ts";
@@ -44,7 +45,8 @@ export function setupFolds() {
     voice = get<HTMLSelectElement>("voice");
   const view = get<HTMLCanvasElement>("view"),
     scope = get<HTMLCanvasElement>("z");
-  const guided = () => mode.value === "transition";
+  const color = () => (isColor(mode.value) ? mode.value : undefined);
+  const guided = () => mode.value === "transition" || !!color();
   const free = () => mode.value === "break";
   const sustained = () => guided() || free() || mode.value === "level";
   const plot = get<HTMLCanvasElement>("sweep");
@@ -103,6 +105,49 @@ export function setupFolds() {
   }
   function report() {
     if (free()) reportBreak();
+    const tone = color();
+    if (tone) {
+      const summary = get("change");
+      summary.textContent = "① 유지 → ② 변화 → ③ 복귀";
+      if (take && analysis) {
+        const result = take;
+        const frames = analysis.series;
+        const read = (at: number) => {
+          const j = Math.round(at * 100);
+          const region = frames.slice(j - 10, j + 10);
+          const hz = region.map((f) => f.hz).filter(Boolean);
+          if (!hz.length) return "진동 없음";
+          if (tone === "vibrato")
+            return (
+              Math.round(Math.min(...hz)) +
+              "–" +
+              Math.round(Math.max(...hz)) +
+              " Hz"
+            );
+          if (tone === "nasal")
+            return result.frames[j].t.velumPort.toFixed(2) + " cm²";
+          if (tone === "airy") {
+            let flow = 0;
+            for (let i = (j - 10) * 480 + 3; i < (j + 10) * 480; i += 4)
+              flow += result.foldTrace![i];
+            return Math.round(flow / 2400) + " cm³/s";
+          }
+          return (
+            Math.round(region.reduce((a, b) => a + b.contact, 0) * 5) + "%"
+          );
+        };
+        summary.textContent =
+          (tone === "nasal"
+            ? "비강 연결 면적"
+            : tone === "vibrato"
+              ? "진동수 범위"
+              : tone === "airy"
+                ? "평균 성문 기류"
+                : "평균 접촉 비율") +
+          "　" +
+          checkpoints.map(read).join(" → ");
+      }
+    }
     button("peak").disabled = analysis?.peak === undefined;
     button("touch").disabled = analysis?.touch === undefined;
     button("match").disabled = !clip;
@@ -135,9 +180,11 @@ export function setupFolds() {
       const frame = analysis?.series[Math.round(checkpoints[i] * 100)];
       b.disabled = !frame;
       b.textContent = (
-        changing
-          ? ["① 진성 쪽", "② 가성 쪽", "③ 복귀"]
-          : ["① 앞", "② 중간", "③ 뒤"]
+        tone
+          ? ["① 기준", changing ? "② 변화" : "② 유지", "③ 복귀"]
+          : changing
+            ? ["① 진성 쪽", "② 가성 쪽", "③ 복귀"]
+            : ["① 앞", "② 중간", "③ 뒤"]
       )[i];
       const reading = document.createElement("b");
       reading.textContent = frame?.hz
@@ -151,7 +198,7 @@ export function setupFolds() {
   function draw(time = position, start = windowStart()) {
     const t = take?.frames[Math.round(time * 100)]?.t;
     if (guided()) {
-      overview(chart, analysis, time, duration());
+      overview(chart, analysis, time, duration(), color() === "vibrato");
       const frame = analysis?.series[Math.round(time * 100)];
       get("now").textContent = frame
         ? frame.pressure.toFixed(1) +
@@ -267,6 +314,7 @@ export function setupFolds() {
                     : "강하게 " + Math.round(100 * v) + "%"
                 : v.toFixed(2) + "배";
     }
+    input("n").closest("label")!.hidden = color() === "nasal";
     get("words").hidden = sustained() || mode.value === "anthem";
     for (const name of ["tour", "attack", "findings", "explain"])
       get(name).hidden = !guided();
@@ -275,6 +323,26 @@ export function setupFolds() {
       get(id).hidden = !free();
     get("p-label").textContent = free() ? "최대 폐 압력" : "폐 압력";
     get("controls").textContent = free() ? "성대 조건" : "2질량 모델 전용";
+    const tone = color();
+    get("color").hidden = get("observe").hidden = !tone;
+    get("speed-wrap").hidden = tone !== "vibrato";
+    get("explain").hidden = !guided() || !!tone;
+    if (tone) {
+      const [title, explain, slider, note] = colors[tone];
+      get("heading").textContent = title;
+      get("intro").textContent = explain;
+      get("color-note").textContent = note;
+      get("amount-name").textContent = slider;
+      get("amount-value").textContent =
+        tone === "vibrato"
+          ? Math.round(value("amount") * 0.4) + " 센트"
+          : value("amount") + "%";
+      get("speed-value").textContent = value("speed") + " Hz";
+      button("old").textContent = "기준 듣기";
+      button("new").textContent = "변화 듣기";
+      get("model").textContent = "2질량 모델";
+      return;
+    }
     if (free()) {
       get("heading").textContent = "압력과 음높이";
       button("old").textContent = "한 진동 듣기";
@@ -382,10 +450,13 @@ export function setupFolds() {
           : validateInput(input("input").value, false);
       const profile = call<{ f0: number }>("koSpeaker", { body });
       const nasal = value("n");
+      const tone = color();
+      const amount = variant ? value("amount") / 100 : 0;
       const shapePlan = (plan: Plan) => {
         if (free()) pressurePlan(plan);
-        if (guided()) foldLesson(plan, body, variant, value("r") / 1000);
-        if (nasal > 0)
+        if (tone) colorPlan(plan, body, tone, amount, value("r") / 1000);
+        else if (guided()) foldLesson(plan, body, variant, value("r") / 1000);
+        if (nasal > 0 && tone !== "nasal")
           plan.gestures.push({
             t0: 0,
             t1: plan.end,
@@ -413,7 +484,13 @@ export function setupFolds() {
             folds: {
               mechanical: pair,
               modes: free() ? (variant ? "competing" : "body") : undefined,
-              shapeTension: guided() && variant ? registerShape : undefined,
+              vibratoRate: tone === "vibrato" ? value("speed") : undefined,
+              shapeTension:
+                tone === "mix" || tone === "pressed"
+                  ? colorTension(amount, tone === "pressed")
+                  : mode.value === "transition" && variant
+                    ? registerShape
+                    : undefined,
               pressure: value("p"),
               mass: value("m"),
               tension: value("k"),
@@ -467,23 +544,34 @@ export function setupFolds() {
         body +
         "-" +
         mode.value +
-        (free()
-          ? "-" + value("p") + (variant ? "-competing.wav" : "-body.wav")
-          : guided()
-            ? "-" + value("r") + "ms-" + (variant ? "change" : "hold") + ".wav"
-            : pair
-              ? "-two-mass.wav"
-              : "-reference.wav");
+        (tone
+          ? "-" +
+            amount +
+            (tone === "vibrato" ? "-" + value("speed") + "Hz" : "") +
+            ".wav"
+          : free()
+            ? "-" + value("p") + (variant ? "-competing.wav" : "-body.wav")
+            : guided()
+              ? "-" +
+                value("r") +
+                "ms-" +
+                (variant ? "change" : "hold") +
+                ".wav"
+              : pair
+                ? "-two-mass.wav"
+                : "-reference.wav");
       save.hidden = false;
       if (preview) {
         position = bestPosition();
         draw();
         pause.textContent = "처음부터 듣기";
-        status.textContent = free()
-          ? "②에서 멈춘 화면입니다. 두 진동 듣기를 눌러 처음부터 들어 보세요."
-          : guided()
-            ? "②에서 멈춘 화면입니다. 전환 듣기를 눌러 처음부터 들어 보세요."
-            : "첫 모음의 합성 결과입니다. 1/100 속도로 움직임을 관찰하세요.";
+        status.textContent = tone
+          ? "② 변화 구간을 표시합니다. 변화 듣기로 소리를 확인하세요."
+          : free()
+            ? "②에서 멈춘 화면입니다. 두 진동 듣기를 눌러 처음부터 들어 보세요."
+            : guided()
+              ? "②에서 멈춘 화면입니다. 전환 듣기를 눌러 처음부터 들어 보세요."
+              : "첫 모음의 합성 결과입니다. 1/100 속도로 움직임을 관찰하세요.";
       } else play(0);
     } catch (e) {
       if (job.signal.aborted) return;
@@ -579,11 +667,18 @@ export function setupFolds() {
   button("old").onclick = () => run(false);
   button("new").onclick = () => run(true);
   button("reset").onclick = () => {
-    for (const p of params) input(p).value = input(p).defaultValue;
+    for (const p of [...params, "amount", "speed"])
+      input(p).value = input(p).defaultValue;
     changed();
   };
   for (const el of [voice, mode, input("input"), ...params.map(input)])
     el.oninput = changed;
+  for (const id of ["amount", "speed"]) {
+    input(id).oninput = changed;
+    input(id).onchange = () => {
+      if (color()) void run(true, true);
+    };
+  }
   const resize = new ResizeObserver(() => {
     if (view.clientWidth && analysis?.peak !== undefined)
       growth(
