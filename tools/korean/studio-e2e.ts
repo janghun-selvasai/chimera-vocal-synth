@@ -25,7 +25,7 @@ try {
     });
     await page.goto(url);
     await page.locator("#tts-start:enabled").waitFor();
-    assert.equal(await page.getByRole("tab").count(), 4);
+    assert.equal(await page.getByRole("tab").count(), 5);
     assert.equal(await page.locator("#studio-fortis").count(), 0);
     // A changing flow number alone does not prove the particles reach the canvas.
     const particleInk = await page
@@ -367,6 +367,26 @@ try {
       assert.equal(await sing.innerText(), "계속 듣기");
       assert.ok(await page.locator("#song-save").isHidden());
     }
+    await page.locator("#folds").click();
+    await page.locator("#fold-save:visible").waitFor();
+    assert.match(await page.locator("#fold-hz").innerText(), /Hz/);
+    const slow = page.locator("#fold-slow");
+    await slow.click();
+    const first = await page.locator("#fold-time").innerText();
+    await page.waitForFunction(
+      (t) => document.querySelector("#fold-time")!.textContent !== t,
+      first,
+    );
+    await slow.click();
+    await page.locator("#fold-old").click();
+    await page.locator("#fold-pause", { hasText: "일시정지" }).waitFor();
+    await page.locator("#tts").click();
+    await page.locator("#tts-panel:visible").waitFor();
+    assert.equal(await page.locator("#fold-save").getAttribute("href"), null);
+    await page.locator("#folds").click();
+    await page.locator("#folds-panel:visible").waitFor();
+    assert.ok(await page.locator("#fold-save").isHidden());
+    assert.ok(await page.locator("#fold-pause").isDisabled());
     assert.deepEqual(errors, []);
     await page.close();
   }

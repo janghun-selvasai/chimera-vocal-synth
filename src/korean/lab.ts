@@ -30,12 +30,17 @@ async function main() {
   await initChimera(
     packed ? Uint8Array.from(atob(packed), (c) => c.charCodeAt(0)) : undefined,
   );
-  const [{ setupStudio }, { setupSpeakers }, { setupSong }] = await Promise.all(
-    [import("./studio.ts"), import("./speakers.ts"), import("./song.ts")],
-  );
+  const [{ setupStudio }, { setupSpeakers }, { setupSong }, { setupFolds }] =
+    await Promise.all([
+      import("./studio.ts"),
+      import("./speakers.ts"),
+      import("./song.ts"),
+      import("./foldLab.ts"),
+    ]);
   const studio = setupStudio();
   let speakers: ReturnType<typeof setupSpeakers> | undefined;
   let song: ReturnType<typeof setupSong> | undefined;
+  let folds: ReturnType<typeof setupFolds> | undefined;
   const tabs = Array.from(
     document.querySelectorAll<HTMLButtonElement>('nav [role="tab"]'),
   );
@@ -43,6 +48,7 @@ async function main() {
     studio.stop();
     speakers?.leave();
     song?.leave();
+    folds?.leave();
     for (const tab of tabs) {
       const selected = tab.id === id;
       tab.setAttribute("aria-selected", String(selected));
@@ -50,7 +56,10 @@ async function main() {
       get(tab.getAttribute("aria-controls")!).hidden = !selected;
     }
     get("status").hidden = true;
-    if (id === "song") {
+    if (id === "folds") {
+      folds ??= setupFolds();
+      folds.show();
+    } else if (id === "song") {
       song ??= setupSong();
       song.show();
     } else if (id === "speakers") {

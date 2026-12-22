@@ -612,3 +612,38 @@ nav [role="tab"][aria-selected="true"] {
  #song-lines button {font-size:13px}
  .song-settings label {font-size:13px;gap:4px}
 }
+.fold-grid { display:grid; grid-template-columns:minmax(0,0.88fr) minmax(0,1.25fr); gap:16px; margin:22px 0 16px }
+#fold-settings,#fold-scope,#fold-guide { padding:clamp(16px,2.3vw,26px); border-radius:14px; }
+#fold-settings h2 {font-size:26px; margin:5px 0}
+#folds-panel p {font-size:14px; word-break:keep-all; overflow-wrap:anywhere}
+#folds-panel h3,#fold-scope h2 {margin:0}
+#fold-settings h3 {font-size:14px}
+#fold-settings .song-row,#fold-settings > h3 {margin-top:15px;padding-top:13px;border-top:1px solid var(--line)}
+.fold-pair {display:grid; grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+#fold-settings label {min-width:0; margin:8px 0; flex-direction:column;align-items:stretch;gap:4px}
+#fold-settings .fold-pair label {margin:0}
+#fold-spectrum {height:92px}
+#fold-anatomy {font-size:12px;color:var(--muted);margin:6px 0 15px;font-variant-numeric:tabular-nums}
+#fold-settings input[type=range] {height:22px;}
+#fold-settings select,#fold-input {width:100%;max-width:100%; min-width:0; padding:8px;font-size:14px}
+#fold-settings #fold-input {font-size:17px;padding:9px 12px}
+#folds-panel button {font-size:13px;padding:7px 11px}
+#folds-panel .fold-actions button {font-size:15px; padding:12px 4px; font-weight:700}
+#fold-new {background:var(--mint);color:#072722}
+#fold-old {background:#23394a}
+#fold-settings label span {display:flex;justify-content:space-between}
+#folds-panel input[type=range] {accent-color:var(--mint); width:100%;padding:0;margin:0;cursor:pointer}
+#folds-panel small {display:block;margin-top:10px}
+#folds-panel canvas {display:block;width:100%; background:#0a141c; border-radius:10px; margin:12px 0}
+#fold-view {height:235px}
+#fold-z {height:172px}
+#fold-model,#fold-save,#fold-time,#fold-guide b {color:var(--mint);font-size:13px}
+#fold-time {font-variant-numeric:tabular-nums}
+#folds-panel #fold-seek {margin:12px 0 0}
+.fold-read {display:grid; grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 4px;gap:8px}
+.fold-read span {font-size:12px;color:var(--muted)}
+.fold-read b {display:block;font-size:clamp(13px,1.55vw,17px);color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums}
+#fold-guide>div {display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+#fold-guide b {display:block;margin-bottom:6px}
+@media(max-width:780px) { .fold-grid,#fold-guide>div {grid-template-columns:minmax(0,1fr); gap:10px} }
+@media(max-width:500px) {nav[role=tablist]{display:grid;grid-template-columns:1.1fr 1.1fr 1fr .66fr 1.15fr} nav[role=tablist] [role=tab]{padding:10px 2px; font-size:12px;word-break:keep-all;height:100%} #fold-view{height:195px} }
