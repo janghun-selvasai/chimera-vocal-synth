@@ -36,6 +36,8 @@ export interface Utterance {
   samples: Float32Array<ArrayBuffer>;
   /** Every four samples: normalised lower/upper opening (two-mass only), cm², cm³/s. */
   foldTrace?: Float32Array;
+  /** Normalised fast-mode share at each telemetry frame, pressure sweep only. */
+  edgeShare?: Float32Array;
   rate: number;
   frames: TelemetryMessage[];
   first: string;
@@ -90,6 +92,7 @@ function prepareGestures(
 /** Optional capture of the source and glottal port, with the same score for both models. */
 export interface FoldExperiment {
   mechanical: boolean;
+  modes?: "body" | "competing";
   /** Pulse shape only. The mechanical spring ratio and the score stay fixed. */
   shapeTension?: (seconds: number) => number;
   mass: number;
@@ -178,8 +181,10 @@ export async function synthesize(
       source[9] = 11; // drift
     }
     source[11] = reference?.brightness ?? profile.brightness;
+    if (folds?.modes) source[9] = 0; // no imposed drift in the pressure sweep
     x.engine_set_source(h);
-    if (condition === "studio") x.engine_enable_register(h, profile.f0);
+    if (condition === "studio" && !folds?.modes)
+      x.engine_enable_register(h, profile.f0);
     const tracePtr = folds
       ? x.engine_fold_experiment(
           h,
@@ -189,6 +194,14 @@ export async function synthesize(
           folds.contact,
         )
       : 0;
+    if (folds?.modes)
+      x.engine_fold_modes(
+        h,
+        folds.mass,
+        folds.tension,
+        folds.contact,
+        Number(folds.modes === "competing"),
+      );
     const count = writeGestures(
       x.memory.buffer,
       x.engine_records(h),
@@ -216,6 +229,9 @@ export async function synthesize(
     const frames = [readFrame()];
     const take: Utterance = {
       samples,
+      edgeShare: folds?.modes
+        ? new Float32Array(1 + Math.ceil(samples.length / STRIDE))
+        : undefined,
       lesson,
       rate: RATE,
       frames,
@@ -254,6 +270,8 @@ export async function synthesize(
         );
       }
       samples.set(new Float32Array(x.memory.buffer, p, size), i);
+      if (take.edgeShare)
+        take.edgeShare[frames.length] = x.engine_edge_share(h);
       frames.push(readFrame());
       if (performance.now() - lastYield > 14) {
         onProgress?.(take, i + size);
