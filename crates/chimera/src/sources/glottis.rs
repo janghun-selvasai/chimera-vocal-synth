@@ -126,6 +126,7 @@ pub struct ParametricGlottis {
     drift_counter: i32,
     pitch_factor: f64,
     register: Option<Register>,
+    pub two_mass: Option<crate::sources::two_mass::TwoMass>,
     /// smoothed voicing gate 0..1 (telemetry)
     pub voicing: f64,
     voicing_sm: f64,
@@ -164,6 +165,7 @@ impl ParametricGlottis {
             drift_counter: 0,
             pitch_factor: 1.0,
             register: None,
+            two_mass: None,
             voicing: 0.0,
             voicing_sm: 0.0,
             dp_sm: 0.0,
@@ -199,6 +201,7 @@ impl ParametricGlottis {
 
     /// Reset phase etc.
     pub fn reset(&mut self) {
+        if let Some(m) = &mut self.two_mass { m.reset(); }
         self.phase = 0.0;
         self.voicing_sm = 0.0;
         self.dp_sm = 0.0;
@@ -248,7 +251,9 @@ impl ParametricGlottis {
         self.voicing = self.voicing_sm;
 
         // phase advance with per-cycle perturbations
-        self.phase += (f0 / self.fs) / self.cycle_period_scale;
+        if self.two_mass.is_none() {
+            self.phase += (f0 / self.fs) / self.cycle_period_scale;
+        }
         if self.phase >= 1.0 {
             self.phase -= 1.0;
             self.cycle_index += 1;
@@ -303,8 +308,15 @@ impl ParametricGlottis {
             let leak = clamp(0.58 - 0.82 * contact + 0.36 * r.light, -0.25, 2.0);
             gap = r.chink * leak * self.voicing_sm;
         }
-        let mut pulse = shape(self.phase, oq, skew, sharp);
-        if p.fry > 0.3 {
+        let mut pulse = if let Some(m) = &mut self.two_mass {
+            let aperture = m.step(self.fs, f0, dp, adduct_gate * (1.0 - self.closure_sm), oq, sharp);
+            self.f0_now = m.hz;
+            self.voicing = self.voicing_sm * m.strength;
+            aperture
+        } else {
+            shape(self.phase, oq, skew, sharp)
+        };
+        if p.fry > 0.3 && self.two_mass.is_none() {
             // second, weaker pulse shortly after the first (double pulsing typical of fry)
             let ph2 = self.phase - 0.38;
             if ph2 > 0.0 {
@@ -324,7 +336,7 @@ impl ParametricGlottis {
     }
 
     pub fn cycle_phase(&self) -> f64 {
-        self.phase
+        self.two_mass.as_ref().map_or(self.phase, |m| m.phase)
     }
 
     /// How many of the smoothed values are denormal (for tests: none should be).
@@ -339,6 +351,7 @@ impl ParametricGlottis {
     /// stall among the denormals. Called at control rate.
     pub fn flush_tiny(&mut self) {
         use crate::airway::network::tiny;
+        if let Some(m) = &mut self.two_mass { m.flush(); }
         tiny(&mut self.dp_sm);
         tiny(&mut self.voicing_sm);
         tiny(&mut self.amp_sm);
