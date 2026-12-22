@@ -249,6 +249,23 @@ pub unsafe extern "C" fn engine_fold_experiment(h: *mut Handle, mechanical: bool
     h.fold_trace.as_ptr()
 }
 
+/// Opt into free modal vibration after allocating the usual fold trace.
+/// # Safety
+/// The handle must be live. Configure before rendering the pressure sweep.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_fold_modes(h: *mut Handle, mass: f64, tension: f64, contact: f64, competing: bool) {
+    if mass.is_finite() && tension.is_finite() && contact.is_finite() {
+        handle!(h).engine.voice_mut().glottis.two_mass = Some(chimera::sources::two_mass::TwoMass::modal(mass, tension, contact, competing));
+    }
+}
+
+/// # Safety
+/// The handle must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_edge_share(h: *mut Handle) -> f64 {
+    handle!(h).engine.voice().glottis.two_mass.as_ref().map_or(0.0, |m| m.edge_share())
+}
+
 /// Sample the two normalised openings, actual port area and flow every four frames.
 /// # Safety
 /// `h` must be live and configured by engine_fold_experiment.
