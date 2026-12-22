@@ -393,7 +393,7 @@
             <p id="fold-intro">‘아’의 음을 올리고, 같은 높이에서 성대 접촉을 풀었다가 다시 모읍니다.</p>
             <div class="fold-pair fold-select">
               <label>발성<select id="fold-mode">
-                <option value="transition">진성 ↔ 가성</option><option value="text">말하기</option><option value="level">긴 모음 ‘아’</option>
+                <option value="break">음 뒤집힘</option><option value="transition">진성 ↔ 가성</option><option value="text">말하기</option><option value="level">긴 모음 ‘아’</option>
                 <option value="melody">선율로 부르기</option><option value="anthem">애국가 1절과 후렴</option></select></label>
               <label>음색<select id="fold-voice"><option value="male">성인 남성</option><option value="female">성인 여성</option><option value="child">아동</option></select></label>
             </div>
@@ -403,6 +403,15 @@
               <button id="fold-old">기존 듣기</button>
               <button id="fold-new" class="primary">2질량 듣기</button>
             </div>
+            <div id="fold-breaks">
+              <div class="song-row"><h3>음이 바뀐 순간</h3><span id="fold-count"></span></div>
+              <p id="fold-break-info"></p>
+              <div class="fold-pair">
+                <button id="fold-up" disabled>↗ 올라갈 때</button>
+                <button id="fold-down" disabled>↘ 내려올 때</button>
+              </div>
+              <small>버튼을 누르면 해당 순간에 멈춥니다. 진동 확대에서 두 진동이 섞이는 모습을 살펴보세요.</small>
+            </div>
             <div id="fold-findings">
               <div class="song-row"><h3>숨에서 첫 진동까지</h3><span id="fold-delay">—</span></div>
               <p id="fold-onset"></p>
@@ -411,9 +420,9 @@
               <small>각 순간을 누르고 단면 아래에서 1/100 속도로 살펴보세요.</small>
             </div>
             <div class="song-row"><h3>발성 조건</h3><button id="fold-reset">초기화</button></div>
-            <label><span>폐 압력 <output id="fold-p-value"></output></span><input aria-label="폐 압력" id="fold-p" type="range" min="0" max="12" step="0.1" value="7.2" /></label>
+            <label><span><span id="fold-p-label">폐 압력</span> <output id="fold-p-value"></output></span><input aria-label="폐 압력" id="fold-p" type="range" min="0" max="12" step="0.1" value="7.2" /></label>
             <label><span>연구개 열림 <output id="fold-n-value"></output></span><input aria-label="연구개 열림" id="fold-n" type="range" min="0" max="1" step="0.05" value="0" /></label>
-            <h3>2질량 모델 전용</h3>
+            <h3 id="fold-controls">2질량 모델 전용</h3>
             <label><span>조직 질량 <output id="fold-m-value"></output></span><input aria-label="조직 질량" id="fold-m" type="range" min="0.6" max="1.5" step="0.05" value="1" /></label>
             <label><span>장력 <output id="fold-k-value"></output></span><input aria-label="장력" id="fold-k" type="range" min="0.6" max="1.5" step="0.05" value="1" /></label>
             <label><span>성대 접촉 <output id="fold-c-value"></output></span><input aria-label="성대 접촉" id="fold-c" type="range" min="-1" max="1" step="0.05" value="0" /></label>
@@ -421,6 +430,15 @@
           </section>
           <section class="panel" id="fold-scope">
             <div class="song-row"><h2 id="fold-heading">성대 단면</h2><strong id="fold-model">2질량 모델</strong></div>
+            <div id="fold-free">
+              <canvas id="fold-sweep" aria-label="시간에 따른 폐 압력, 측정 진동수, 느린 진동과 빠른 진동의 비중"></canvas>
+              <div class="song-row"><h3>같은 압력, 두 순간</h3><span id="fold-current"></span></div>
+              <div class="fold-pair">
+                <button id="fold-in" disabled>① 압력 상승 중</button>
+                <button id="fold-out" disabled>② 압력 하강 중</button>
+              </div>
+              <div class="song-row"><button id="fold-listen" disabled>① → ② 음량 맞춰 듣기</button><span id="fold-portion"></span></div>
+            </div>
             <div id="fold-tour">
               <canvas id="fold-overview" aria-label="폐 압력과 성대 접촉 비율의 변화. 아래의 구간 단추나 발성 위치로 이동할 수 있습니다."></canvas>
               <div id="fold-stops">
@@ -439,6 +457,13 @@
             <p role="status" id="fold-status">2질량 듣기를 누른 뒤 모음에서 움직임을 확대해 보세요.</p>
           </section>
         </div>
+        <section class="panel" id="fold-break-guide">
+          <h2>왜 같은 압력에서 다른 음이 날까요?</h2>
+          <div><p><b>01　한 음으로 시작</b>‘아’의 입 모양과 악보 음을 고정합니다. ‘한 진동 듣기’에서 폐 압력을 높였다 낮추면 음량과 음높이가 조금씩 달라집니다.</p>
+          <p><b>02　두 진동의 경쟁</b>‘두 진동 듣기’에서는 느린 진동과 빠른 진동이 서로의 성장을 억제합니다. 한쪽이 우세해지면 주기가 갑자기 달라집니다. 그래프 아래 띠는 각 진동의 상대적인 크기를 보여 줍니다.</p>
+          <p><b>03　지나온 경로</b>①과 ②에서 폐 압력을 같은 값으로 잠시 유지합니다. 먼저 커진 진동이 계속 우세할 수 있어요. 최대 압력을 5로 낮춰 음이 여전히 뒤집히는지 확인해 보세요.</p></div>
+          <small>실험용 성대 모형입니다. 전환 시각은 두 진동의 비중이 역전되고 전후 진동수가 20% 이상 차이 나는 지점으로 추정합니다. 실제 사람의 성구나 발성 한계를 판정하는 수치는 아닙니다.</small>
+        </section>
         <section class="panel" id="fold-explain">
           <h2>같은 음높이에서 무엇이 달라질까요?</h2>
           <div><p><b>01　숨의 시작</b>숨을 올리는 시간을 줄이고 다시 들어 보세요. 아래쪽 틈이 규칙적으로 커졌다 작아지는 첫 봉우리와, 어느 한쪽 틈이 처음 닫히는 시점을 비교합니다.</p>

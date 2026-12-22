@@ -1,3 +1,4 @@
+import { holds, type BreakAnalysis } from "./breakLesson.ts";
 import { checkpoints, type Inspection } from "./foldLesson.ts";
 import type { Utterance } from "./synthesize.ts";
 
@@ -320,4 +321,87 @@ export function growth(
   }
   mark(peak, "첫 떨림", true);
   if (touch !== undefined) mark(touch, "접촉", x(touch * 12000) > w - 46);
+}
+
+export function sweep(
+  canvas: HTMLCanvasElement,
+  data: BreakAnalysis | undefined,
+  time: number,
+  duration: number,
+) {
+  const { c, w, h } = surface(canvas);
+  const left = 13,
+    right = w - 13,
+    top = 46,
+    bottom = h - 68;
+  const x = (s: number) => left + ((right - left) * s) / duration;
+  c.fillStyle = mint;
+  c.fillText("폐 압력", left, 18);
+  c.fillStyle = orange;
+  c.fillText("진동수", left + 59, 18);
+  if (!data) return;
+  const { frames, events } = data;
+  const ceiling = Math.max(
+    100,
+    100 * Math.ceil(Math.max(...frames.map((f) => f.hz)) / 100),
+  );
+  c.textAlign = "right";
+  c.fillStyle = pale;
+  c.fillText("12 cmH₂O / " + ceiling + " Hz", right, 18);
+  c.fillStyle = "#223a48";
+  c.fillRect(left, bottom, right - left, 1);
+  for (let s = 0; s < duration; s++) {
+    c.fillStyle = "#223a48";
+    c.fillRect(x(s), top, 1, bottom - top);
+    c.textAlign = "center";
+    c.fillStyle = pale;
+    c.fillText(s + "s", x(s), bottom + 16);
+  }
+  for (const [j, t] of holds.entries()) {
+    c.fillStyle = "#1e3443";
+    c.fillRect(x(t - 0.12), top, x(0.24) - left, bottom - top);
+    c.fillStyle = pale;
+    c.fillText(j ? "②" : "①", x(t), 39);
+  }
+  for (const key of ["pressure", "hz"] as const) {
+    c.lineWidth = 2;
+    c.strokeStyle = key === "hz" ? orange : mint;
+    c.beginPath();
+    let active = false;
+    frames.forEach((f, i) => {
+      if (key === "hz" && !f.hz) {
+        active = false;
+        return;
+      }
+      const y =
+        bottom - ((bottom - top) * f[key]) / (key === "hz" ? ceiling : 12);
+      if (active) c.lineTo(x(i / 100), y);
+      else c.moveTo(x(i / 100), y);
+      active = true;
+    });
+    c.stroke();
+  }
+  for (const e of events) {
+    const pos = x(e.time);
+    c.fillStyle = "#fff1ca";
+    c.fillRect(pos, top, 1, bottom - top);
+    c.fillText(e.to > e.from ? "↗" : "↘", pos, 39);
+  }
+  c.textAlign = "left";
+  c.fillStyle = "#9bcaff";
+  c.fillText("느린 진동", left, h - 26);
+  c.fillStyle = "#f2adca";
+  c.fillText("빠른 진동", left + 80, h - 26);
+  frames.forEach((f, i) => {
+    if (!f.hz) return;
+    const start = Math.round(x(i / 100)),
+      width = Math.round(x((i + 1) / 100)) - start;
+    c.fillStyle = "#9bcaff";
+    c.fillRect(start, h - 18, width, 10);
+    c.fillStyle = "#f2adca";
+    c.fillRect(start, h - 18, width, f.share * 10);
+  });
+  c.fillStyle = "white";
+  c.fillRect(x(time) - 1, top - 3, 2, bottom - top + 7);
+  c.fillRect(x(time) - 1, h - 21, 2, 16);
 }

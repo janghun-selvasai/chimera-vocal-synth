@@ -141,10 +141,10 @@ export type Inspection = ReturnType<typeof inspectLesson>;
 
 // Repeat the two steady windows at matched RMS. One common gain limit
 // keeps the original peaks below clipping. The full WAV is never modified.
-export function compareWindows(take: Utterance) {
+export function compareWindows(take: Utterance, times = checkpoints) {
   const size = Math.round(excerpt * take.rate);
   const gap = Math.round(0.08 * take.rate);
-  const clips = checkpoints.slice(0, 2).map((at) => {
+  const clips = times.slice(0, 2).map((at) => {
     const start = Math.round(at * take.rate) - size / 2;
     const samples = take.samples.slice(start, start + size);
     let sum = 0,

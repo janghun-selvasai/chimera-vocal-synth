@@ -2,7 +2,20 @@ import type { BodyName } from "../worklet/protocol.ts";
 import { call } from "../wasm/chimera.ts";
 import type { Plan } from "../wasm/engine.ts";
 import { anthemScore } from "./anthem.ts";
-import { section, trace, spectrum, growth, overview } from "./foldScope.ts";
+import {
+  pressurePlan,
+  inspectBreak,
+  holds,
+  type BreakAnalysis,
+} from "./breakLesson.ts";
+import {
+  sweep,
+  section,
+  trace,
+  spectrum,
+  growth,
+  overview,
+} from "./foldScope.ts";
 import {
   breathStart,
   checkpoints,
@@ -32,6 +45,11 @@ export function setupFolds() {
   const view = get<HTMLCanvasElement>("view"),
     scope = get<HTMLCanvasElement>("z");
   const guided = () => mode.value === "transition";
+  const free = () => mode.value === "break";
+  const sustained = () => guided() || free() || mode.value === "level";
+  const plot = get<HTMLCanvasElement>("sweep");
+  const sampleStops = ["in", "out"].map(button);
+  let measured: BreakAnalysis | undefined;
   const chart = get<HTMLCanvasElement>("overview");
   const stops = ["before", "middle", "after"].map(button);
   let analysis: Inspection | undefined;
@@ -54,7 +72,37 @@ export function setupFolds() {
   const windowStart = () =>
     Math.max(0, Math.min(duration() - 0.032, position - 0.016));
 
+  function reportBreak() {
+    get("count").textContent = measured ? measured.events.length + "회" : "—";
+    get("break-info").textContent = !measured
+      ? "듣기를 누르면 전환 지점을 찾습니다."
+      : !measured.events.length
+        ? changing
+          ? "뚜렷한 전환이 없습니다. 최대 압력을 7.2로 맞춰 보세요."
+          : "느린 진동만 허용한 조건입니다. 두 진동 듣기와 비교하세요."
+        : "전환 전후의 진동수와 전환 순간의 폐 압력입니다.";
+    for (const name of ["up", "down"] as const) {
+      const e = measured?.[name],
+        b = button(name);
+      b.disabled = !e;
+      b.textContent = name === "up" ? "↗ 올라갈 때" : "↘ 내려올 때";
+      if (!e) continue;
+      const label = document.createElement("b");
+      label.textContent = Math.round(e.from) + " → " + Math.round(e.to) + " Hz";
+      b.append(label, e.pressure.toFixed(2) + " cmH₂O");
+    }
+    sampleStops.forEach((b, i) => {
+      const frame = measured?.frames[Math.round(holds[i] * 100)];
+      b.disabled = !frame;
+      b.textContent = i ? "② 내리는 길" : "① 올리는 길";
+      const label = document.createElement("b");
+      label.textContent = frame?.hz ? Math.round(frame.hz) + " Hz" : "—";
+      b.append(label);
+    });
+    button("listen").disabled = !clip;
+  }
   function report() {
+    if (free()) reportBreak();
     button("peak").disabled = analysis?.peak === undefined;
     button("touch").disabled = analysis?.touch === undefined;
     button("match").disabled = !clip;
@@ -118,6 +166,22 @@ export function setupFolds() {
         ),
       );
     }
+    if (free()) {
+      sweep(plot, measured, time, duration());
+      const frame = measured?.frames[Math.round(time * 100)];
+      get("current").textContent = frame
+        ? "폐 압력 " + frame.pressure.toFixed(2) + " cmH₂O"
+        : "";
+      get("portion").textContent = frame?.hz
+        ? "빠른 진동 " + Math.round(frame.share * 100) + "%"
+        : "";
+      sampleStops.forEach((b, i) =>
+        b.setAttribute(
+          "aria-current",
+          String(!!take && Math.abs(time - holds[i]) <= 0.125),
+        ),
+      );
+    }
     const data = take?.foldTrace;
     const i = Math.max(
       0,
@@ -178,6 +242,7 @@ export function setupFolds() {
     save.removeAttribute("href");
     pause.disabled = slow.disabled = seek.disabled = true;
     take = undefined;
+    measured = undefined;
     clip = analysis = undefined;
     report();
     position = 0;
@@ -202,11 +267,23 @@ export function setupFolds() {
                     : "강하게 " + Math.round(100 * v) + "%"
                 : v.toFixed(2) + "배";
     }
-    get("words").hidden =
-      guided() || mode.value === "level" || mode.value === "anthem";
+    get("words").hidden = sustained() || mode.value === "anthem";
     for (const name of ["tour", "attack", "findings", "explain"])
       get(name).hidden = !guided();
-    get("guide").hidden = guided();
+    get("guide").hidden = guided() || free();
+    for (const id of ["free", "breaks", "break-guide"])
+      get(id).hidden = !free();
+    get("p-label").textContent = free() ? "최대 폐 압력" : "폐 압력";
+    get("controls").textContent = free() ? "성대 조건" : "2질량 모델 전용";
+    if (free()) {
+      get("heading").textContent = "압력과 음높이";
+      button("old").textContent = "한 진동 듣기";
+      button("new").textContent = "두 진동 듣기";
+      get("intro").textContent =
+        "‘아’ 한 음을 유지하며 숨만 바꿉니다. 느린 진동과 빠른 진동이 경쟁할 때 음이 뒤집히는 순간을 찾아보세요.";
+      get("model").textContent = "자유 진동";
+      return;
+    }
     get("heading").textContent = guided()
       ? "성대 접촉과 숨의 변화"
       : "성대 단면";
@@ -239,12 +316,14 @@ export function setupFolds() {
     source.onended = () => {
       stop();
       // Park inside a vowel so the last observed cycles can be inspected.
-      position = match ? checkpoints[1] : bestPosition();
+      position = match ? (free() ? holds : checkpoints)[1] : bestPosition();
       draw();
       pause.textContent = "다시 듣기";
-      status.textContent = guided()
-        ? "재생 완료 · 첫 떨림이나 ① ② ③을 눌러 진동을 비교하세요."
-        : "재생 완료 · 모음의 진동을 확대하거나 원하는 위치로 이동하세요.";
+      status.textContent = free()
+        ? "재생 완료 · ①과 ② 또는 전환 지점을 눌러 살펴보세요."
+        : guided()
+          ? "재생 완료 · 첫 떨림이나 ① ② ③을 눌러 진동을 비교하세요."
+          : "재생 완료 · 모음의 진동을 확대하거나 원하는 위치로 이동하세요.";
     };
     source.start(0, position);
     pause.textContent = "일시정지";
@@ -262,6 +341,7 @@ export function setupFolds() {
     tick();
   }
   function bestPosition() {
+    if (free()) return holds[1];
     if (guided()) return checkpoints[1];
     const frame = take?.frames.find(({ t }) => t.voicing > 0.85 && t.f0 > 0);
     return Math.min(duration(), (frame?.t.clock ?? 0.3) + 0.035);
@@ -274,14 +354,18 @@ export function setupFolds() {
     task = job;
     changing = variant;
     report();
-    pair = guided() || variant;
-    get("model").textContent = guided()
+    pair = free() || guided() || variant;
+    get("model").textContent = free()
       ? variant
-        ? "2질량 · 전환"
-        : "2질량 · 유지"
-      : pair
-        ? "2질량 모델"
-        : "기존 모델";
+        ? "두 진동 · 경쟁"
+        : "한 진동 · 비교"
+      : guided()
+        ? variant
+          ? "2질량 · 전환"
+          : "2질량 · 유지"
+        : pair
+          ? "2질량 모델"
+          : "기존 모델";
     draw();
     try {
       if (!preview) {
@@ -293,12 +377,13 @@ export function setupFolds() {
       const music = mode.value === "anthem";
       const text = music
         ? anthemScore(body).plan
-        : guided() || mode.value === "level"
+        : sustained()
           ? "아"
           : validateInput(input("input").value, false);
       const profile = call<{ f0: number }>("koSpeaker", { body });
       const nasal = value("n");
       const shapePlan = (plan: Plan) => {
+        if (free()) pressurePlan(plan);
         if (guided()) foldLesson(plan, body, variant, value("r") / 1000);
         if (nasal > 0)
           plan.gestures.push({
@@ -327,6 +412,7 @@ export function setupFolds() {
             shapePlan,
             folds: {
               mechanical: pair,
+              modes: free() ? (variant ? "competing" : "body") : undefined,
               shapeTension: guided() && variant ? registerShape : undefined,
               pressure: value("p"),
               mass: value("m"),
@@ -341,7 +427,7 @@ export function setupFolds() {
                 mode:
                   mode.value === "melody"
                     ? "melody"
-                    : guided() || mode.value === "level"
+                    : sustained()
                       ? "level"
                       : "text",
               },
@@ -357,6 +443,11 @@ export function setupFolds() {
       task = undefined;
       take = result;
       cache.set(variant, take);
+      if (free()) {
+        measured = inspectBreak(take);
+        if (holds.every((at) => measured!.frames[Math.round(at * 100)].hz > 0))
+          clip = compareWindows(take, holds);
+      }
       if (guided()) {
         analysis = inspectLesson(take);
         if (
@@ -376,19 +467,23 @@ export function setupFolds() {
         body +
         "-" +
         mode.value +
-        (guided()
-          ? "-" + value("r") + "ms-" + (variant ? "change" : "hold") + ".wav"
-          : pair
-            ? "-two-mass.wav"
-            : "-reference.wav");
+        (free()
+          ? "-" + value("p") + (variant ? "-competing.wav" : "-body.wav")
+          : guided()
+            ? "-" + value("r") + "ms-" + (variant ? "change" : "hold") + ".wav"
+            : pair
+              ? "-two-mass.wav"
+              : "-reference.wav");
       save.hidden = false;
       if (preview) {
         position = bestPosition();
         draw();
         pause.textContent = "처음부터 듣기";
-        status.textContent = guided()
-          ? "②에서 멈춘 화면입니다. 전환 듣기를 눌러 처음부터 들어 보세요."
-          : "첫 모음의 합성 결과입니다. 1/100 속도로 움직임을 관찰하세요.";
+        status.textContent = free()
+          ? "②에서 멈춘 화면입니다. 두 진동 듣기를 눌러 처음부터 들어 보세요."
+          : guided()
+            ? "②에서 멈춘 화면입니다. 전환 듣기를 눌러 처음부터 들어 보세요."
+            : "첫 모음의 합성 결과입니다. 1/100 속도로 움직임을 관찰하세요.";
       } else play(0);
     } catch (e) {
       if (job.signal.aborted) return;
@@ -458,12 +553,24 @@ export function setupFolds() {
     get("scope").scrollIntoView({ block: "nearest" });
   };
   stops.forEach((b, i) => (b.onclick = () => jump(checkpoints[i])));
-  chart.onclick = (e) =>
+  sampleStops.forEach((b, i) => (b.onclick = () => jump(holds[i])));
+  for (const name of ["up", "down"] as const)
+    button(name).onclick = () => {
+      jump(measured?.[name]?.time);
+      get("scope").scrollIntoView({ block: "nearest" });
+    };
+  plot.onclick = chart.onclick = (e) =>
     jump(
       duration() *
-        Math.max(0, Math.min(1, (e.offsetX - 12) / (chart.clientWidth - 24))),
+        Math.max(
+          0,
+          Math.min(
+            1,
+            (e.offsetX - 12) / ((free() ? plot : chart).clientWidth - 24),
+          ),
+        ),
     );
-  button("match").onclick = async () => {
+  button("listen").onclick = button("match").onclick = async () => {
     const current = take;
     context ??= new AudioContext();
     await context.resume();

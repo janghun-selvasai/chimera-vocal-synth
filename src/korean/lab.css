@@ -655,10 +655,22 @@ nav [role="tab"][aria-selected="true"] {
 .fold-read {display:grid; grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 4px;gap:8px}
 .fold-read span {font-size:12px;color:var(--muted)}
 .fold-read b {display:block;font-size:clamp(13px,1.55vw,17px);color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums}
-#fold-explain>div,#fold-guide>div {display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
-#fold-explain {padding:clamp(16px,2.3vw,26px);border-radius:14px}
-#fold-explain h2 {font-size:18px;margin:0}
-#fold-explain b,#fold-delay,#fold-now {color:var(--mint);font-size:13px;font-variant-numeric:tabular-nums}
-#fold-explain b,#fold-guide b {display:block;margin-bottom:6px}
-@media(max-width:780px) { .fold-grid,#fold-explain>div,#fold-guide>div {grid-template-columns:minmax(0,1fr); gap:10px} }
+:is(#fold-explain,#fold-break-guide)>div,#fold-guide>div {display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+:is(#fold-explain,#fold-break-guide) {padding:clamp(16px,2.3vw,26px);border-radius:14px}
+:is(#fold-explain,#fold-break-guide) h2 {font-size:18px;margin:0}
+:is(#fold-explain,#fold-break-guide) b,#fold-delay,#fold-now {color:var(--mint);font-size:13px;font-variant-numeric:tabular-nums}
+:is(#fold-explain,#fold-break-guide) b,#fold-guide b {display:block;margin-bottom:6px}
+@media(max-width:780px) { .fold-grid,:is(#fold-explain,#fold-break-guide)>div,#fold-guide>div {grid-template-columns:minmax(0,1fr); gap:10px} }
 @media(max-width:500px) {nav[role=tablist]{display:grid;grid-template-columns:1.1fr 1.1fr 1fr .66fr 1.15fr} nav[role=tablist] [role=tab]{padding:10px 2px; font-size:12px;word-break:keep-all;height:100%} #fold-view{height:195px} }
+#fold-sweep {height:202px;cursor:pointer}
+#fold-free .song-row {gap:6px}
+#fold-count,#fold-current,#fold-listen {font-size:13px;color:var(--mint);font-variant-numeric:tabular-nums}
+#fold-portion {font-size:13px;color:var(--muted)}
+#fold-free h3 {font-size:15px}
+#fold-breaks button b,#fold-free button b {display:block;font-size:14px;color:#ffb479;margin-top:4px}
+#fold-free [aria-current=true] {border-color:var(--mint);background:#163337}
+#fold-breaks p {font-size:13px}
+#fold-breaks .fold-pair button {padding:8px 2px}
+#fold-free .fold-pair button {padding:8px 2px}
+#fold-scope .song-row {min-height:26px}
+#fold-break-guide p {margin-bottom:4px}
