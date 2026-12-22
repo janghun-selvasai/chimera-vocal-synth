@@ -1,3 +1,4 @@
+import { sungTone } from "./sungTone.ts";
 import { lessonPlan, type Lesson, type LessonMode } from "./lesson.ts";
 import { call, chimeraModule } from "../wasm/chimera.ts";
 import {
@@ -101,6 +102,7 @@ export interface FoldExperiment {
   pressure: number;
 }
 export interface ReferenceControls {
+  singing?: boolean;
   folds?: FoldExperiment;
   f0: number;
   brightness?: number;
@@ -181,6 +183,12 @@ export async function synthesize(
       source[9] = 11; // drift
     }
     source[11] = reference?.brightness ?? profile.brightness;
+    if (reference?.singing) {
+      source[3] = 0.28;
+      source[4] = 0.44;
+      source[6] = 0.15;
+      source[8] = voice === "child" ? 5.7 : 5.35;
+    }
     if (folds?.modes) source[9] = 0; // no imposed drift in the pressure sweep
     x.engine_set_source(h);
     if (condition === "studio" && !folds?.modes)
@@ -245,6 +253,9 @@ export async function synthesize(
       })),
     };
     let previousShape = 0.5; // DEFAULT_SOURCE.tension
+    const tone = reference?.singing
+      ? sungTone(plan, RATE, voice === "male")
+      : undefined;
     let lastYield = performance.now();
     for (let i = 0; i < samples.length; i += STRIDE) {
       const size = Math.min(STRIDE, samples.length - i);
@@ -272,7 +283,9 @@ export async function synthesize(
       samples.set(new Float32Array(x.memory.buffer, p, size), i);
       if (take.edgeShare)
         take.edgeShare[frames.length] = x.engine_edge_share(h);
-      frames.push(readFrame());
+      const frame = readFrame();
+      frames.push(frame);
+      tone?.(samples, i, size, frame.t.f0, frame.t.voicing);
       if (performance.now() - lastYield > 14) {
         onProgress?.(take, i + size);
         await new Promise<void>((resolve) => setTimeout(resolve, 0));

@@ -139,6 +139,23 @@ export function anthemScore(voice: BodyName, vibrato = true) {
       t0: lineStart(line),
       vibrato: vibrato ? 28 : 0,
     });
+    // The engine blends vibrato against a resting weight of 0.05. With
+    // strength 4 even the beginning of a ramp gets nearly full depth.
+    // Match the resting weight, doubling the target to preserve peak depth.
+    for (const g of part.gestures) {
+      if (!g.targets.vibrato) continue;
+      const vowel = part.segments.find(
+        (s) => s.kind === "vowel" && Math.abs(s.t1 - g.t1) < 0.001,
+      );
+      if (!vowel) continue;
+      const length = vowel.t1 - vowel.t0;
+      g.strength = 0.05;
+      g.targets.vibrato *= 2 * Math.min(1.12, length / 0.88);
+      g.rampIn = Math.min(0.48, length * 0.45);
+      g.t0 = vowel.t0 + Math.min(0.115, length * 0.2) + g.rampIn;
+      g.rampOut = Math.min(0.19, length * 0.23);
+      g.t1 = vowel.t1 - g.rampOut;
+    }
     plan.gestures.push(...part.gestures);
     plan.segments.push(...part.segments);
   }
@@ -151,5 +168,28 @@ export function anthemScore(voice: BodyName, vibrato = true) {
     e.vowel = i;
   }
   if (n !== events.length) throw Error("음표의 모음이 누락되었습니다.");
+  // Ease into the first vowel after each breath and relax the last one.
+  // Leave all the intervening slides, including melismas, to the engine.
+  for (const [i, note] of events.entries()) {
+    const { t0, t1 } = plan.segments[note.vowel];
+    if (events[i - 1]?.line !== note.line)
+      plan.gestures.push({
+        t0,
+        t1: t0 + 0.018,
+        rampIn: 0.07,
+        rampOut: 0.15,
+        strength: 1,
+        targets: { pitchSt: -0.48 },
+      });
+    if (events[i + 1]?.line !== note.line)
+      plan.gestures.push({
+        t0: t1 - 0.035,
+        t1,
+        rampIn: 0.32,
+        rampOut: 0.04,
+        strength: 1,
+        targets: { pitchSt: -0.34 },
+      });
+  }
   return { plan, events };
 }

@@ -10,9 +10,17 @@ export const phrases = [
   { words: "삼천리", syllable: "천", line: 2 },
   { words: "대한 사람", syllable: "대", line: 3 },
 ];
-export function singerSource(voice: BodyName): ReferenceControls {
-  return {
+export function singerSource(
+  voice: BodyName,
+  mode: Singer | "original" = "trained",
+): ReferenceControls {
+  const source = {
     f0: call<{ f0: number }>("koSpeaker", { body: voice }).f0,
+    singing: true,
+  };
+  if (mode === "original") return source;
+  return {
+    ...source,
     folds: {
       mechanical: true,
       modes: "competing",

@@ -306,7 +306,7 @@ export function setupSong() {
         false,
         job.signal,
         who(),
-        mode === "original" ? undefined : singerSource(who()),
+        singerSource(who(), mode),
         "studio",
         undefined,
         (partial, ready) => {
