@@ -95,6 +95,7 @@ export interface FoldExperiment {
   mechanical: boolean;
   modes?: "body" | "competing";
   /** Pulse shape only. The mechanical spring ratio and the score stay fixed. */
+  vibratoRate?: number;
   shapeTension?: (seconds: number) => number;
   mass: number;
   tension: number;
@@ -117,7 +118,10 @@ export async function synthesize(
   voice: BodyName = "male",
   reference?: ReferenceControls,
   condition: "clear" | "adducted" | "studio" = "clear",
-  lessonRequest?: { mode: LessonMode },
+  lessonRequest?: {
+    mode: LessonMode;
+    fit?: import("./speechFit.ts").SpeechFit;
+  },
   onProgress?: (partial: Utterance, readySamples: number) => void,
 ): Promise<Utterance> {
   const body = reference?.body ?? PRESETS[voice];
@@ -128,7 +132,13 @@ export async function synthesize(
   let lesson: Lesson | undefined;
   if (typeof text !== "string") original = text;
   else if (lessonRequest) {
-    const result = lessonPlan(text, voice, options, lessonRequest.mode);
+    const result = lessonPlan(
+      text,
+      voice,
+      options,
+      lessonRequest.mode,
+      lessonRequest.fit,
+    );
     original = result.score;
     lesson = result.lesson;
   } else {
@@ -189,6 +199,7 @@ export async function synthesize(
       source[6] = 0.15;
       source[8] = voice === "child" ? 5.7 : 5.35;
     }
+    if (folds?.vibratoRate !== undefined) source[8] = folds.vibratoRate;
     if (folds?.modes) source[9] = 0; // no imposed drift in the pressure sweep
     x.engine_set_source(h);
     if (condition === "studio" && !folds?.modes)

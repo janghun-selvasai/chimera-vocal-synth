@@ -7,6 +7,13 @@ import {
   type Syllable,
 } from "../wasm/engine.ts";
 import type { BodyName } from "../worklet/protocol.ts";
+import {
+  studioFit,
+  type SpeechFit,
+  speechTiming,
+  questionContour,
+  anticipate,
+} from "./speechFit.ts";
 import { connectSpeech, phraseVoice } from "./connected.ts";
 
 export type LessonMode =
@@ -63,21 +70,38 @@ function speechRhythm(phrase: Phrase, syllables: Syllable[]) {
   }
 }
 
-function speechScore(groups: Group[], options: PlanOptions, voice: BodyName) {
-  for (const [phrase, syllables] of groups) speechRhythm(phrase, syllables);
+function speechScore(
+  groups: Group[],
+  options: PlanOptions,
+  voice: BodyName,
+  fit: SpeechFit,
+) {
+  for (const [phrase, syllables] of groups) {
+    speechRhythm(phrase, syllables);
+    speechTiming(phrase, syllables.length, fit);
+  }
   const phrases = groups.map(([phrase]) => phrase);
   const plan = call<Plan>("koStudioPlan", { phrases, options, speaker: voice });
   const pitches = plan.gestures.filter(
     (g) => g.label === "pitch" && g.targets.f0,
   );
   let offset = 0;
-  for (const [, syllables] of groups) {
+  for (const [phrase, syllables] of groups) {
     const second = pitches[offset + 1];
     if (syllables.length >= 3 && second?.targets.f0)
       second.targets.f0 *= 2 ** (2 / 12);
+    if (phrase.intonation === "question")
+      for (let i = 0; i < syllables.length; i++) {
+        const g = pitches[offset + i];
+        if (g?.targets.f0)
+          g.targets.f0 *=
+            2 ** (questionContour(i, syllables.length, fit.offsets) / 12);
+      }
     offset += syllables.length;
   }
   connectSpeech(plan);
+  if (fit.articulation && groups.some(([, s]) => s.length >= 3))
+    anticipate(plan);
   phraseVoice(
     plan,
     voice,
@@ -91,6 +115,7 @@ export function lessonPlan(
   voice: BodyName,
   options: PlanOptions,
   mode: LessonMode,
+  fit = studioFit,
 ) {
   const groups = call<Group[]>("koLessonGroups", { text });
   const lesson: Lesson = { mode, syllables: [] };
@@ -142,7 +167,7 @@ export function lessonPlan(
       t += phrase.pause + 0.15;
     }
   }
-  const score = music ? plan : speechScore(groups, options, voice);
+  const score = music ? plan : speechScore(groups, options, voice, fit);
   lesson.conversational =
     !music && groups.some(([, syllables]) => syllables.length >= 3);
   if (

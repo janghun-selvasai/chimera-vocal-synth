@@ -1,14 +1,14 @@
 import type { Plan } from "../wasm/types.ts";
 import type { BodyName } from "../worklet/protocol.ts";
 
-// A lateral and a coronal stop share a tongue-tip target. The lateral
+// A lateral and the closure of a coronal stop or affricate share a tongue-tip target. The lateral
 // channel has its own inertia and must return to zero *before* the release.
 // Keep the original segments, including syllable times and the stop VOT.
 export function connectSpeech({ segments, gestures }: Plan) {
   for (const [i, stop] of segments.entries()) {
     const prev = segments[i - 1];
     if (
-      stop.ipa !== "d" ||
+      !["d", "tɕ", "dʑ"].includes(stop.ipa) ||
       prev?.ipa !== "l" ||
       Math.abs(prev.t1 - stop.t0) > 1e-5
     )
@@ -22,7 +22,7 @@ export function connectSpeech({ segments, gestures }: Plan) {
     );
     const seal = gestures.find(
       (g) =>
-        g.label === "d" &&
+        g.label === stop.ipa &&
         g.targets.ttY !== undefined &&
         g.t1 > stop.t0 &&
         g.t0 < stop.t1,
