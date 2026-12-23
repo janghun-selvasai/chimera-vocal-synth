@@ -49,11 +49,21 @@
         </button>
       </div>
       <div id="warning" role="status" hidden></div>
+      <div id="movieResult" hidden>
+        <span>공연 영상이 준비됐어요.</span><a id="movieLink">영상 저장</a
+        ><button id="dismiss" aria-label="영상 닫기">×</button>
+      </div>
       <div class="grid">
         <section class="sheet">
           <div class="row">
             <h2><i data-lucide="music-2"></i>악보</h2>
-            <span id="stats"></span><span class="grow"></span
+            <span id="stats"></span
+            ><select
+              id="key"
+              aria-label="조표 변경"
+              title="조표 변경 · 음높이는 유지됩니다"
+            ></select
+            ><span class="grow"></span
             ><button id="lyrics"><i data-lucide="type"></i>가사 편집</button>
           </div>
           <div
@@ -125,6 +135,18 @@
                 </select></label
               >
             </div>
+            <div class="mixrow">
+              <label
+                >반주<select id="band">
+                  <option value="piano">피아노</option>
+                  <option value="groove">리듬 밴드</option>
+                  <option value="off">끄기</option>
+                </select></label
+              ><label
+                >반주 음량 <output id="amount">58%</output
+                ><input id="volume" type="range" min="0" max="100" value="58"
+              /></label>
+            </div>
           </section>
         </aside>
         <section class="player">
@@ -147,6 +169,14 @@
               aria-label="재생 위치"
             />
           </div>
+          <button
+            id="record"
+            disabled
+            title="처음부터 공연 영상 녹화"
+            aria-label="영상 녹화"
+          >
+            <i data-lucide="video"></i><span>녹화</span>
+          </button>
           <button id="download" disabled>
             <i data-lucide="download"></i>WAV
           </button>
@@ -173,11 +203,6 @@
       <div id="profile">
         <h2>내 패스키</h2>
         <p id="balance"></p>
-        <p class="fine">
-          분석 전 사이트 예산에서 최대 $1을 확보하고, 응답 후 토큰 사용량으로
-          정산합니다. 분석 결과를 읽지 못한 경우에도 비용이 발생할 수 있습니다.
-          사용량이 불확실하면 확보한 금액을 유지합니다.
-        </p>
         <button id="logout">로그아웃</button>
       </div>
       <div id="import">
@@ -200,9 +225,7 @@
           ></label>
         </div>
         <p id="quota"></p>
-        <button id="analyze" class="primary" hidden>
-          GPT-6.3 Astra로 분석
-        </button>
+        <button id="analyze" class="primary" hidden>악보 분석하기</button>
         <p class="fine">
           첫 줄 가사를 읽고 도돌이표를 한 번 반복합니다. 분석을 누르면 선택한 한
           페이지가 OpenAI에 전송됩니다. 전송 권한이 있는 악보만 사용하세요.
@@ -237,7 +260,16 @@
           표시하며 마디와 기호는 간략화됩니다. 이미지 분석은 음정과 가사가 틀릴
           수 있으니 재생 전 확인하세요.
         </p>
-        <p>작업 내용은 새로고침하면 사라집니다. WAV로 저장해 주세요.</p>
+        <p>
+          반주는 원곡에 표시된 코드와 멜로디를 사용합니다. 전주와 쉼표에서도
+          박자가 이어집니다. 조표 변경은 표기만 바꾸며 보컬 설정의 조옮김은 재생
+          음높이를 바꿉니다.
+        </p>
+        <p>
+          녹화를 누르면 처음부터 악보·성도·소리를 영상으로 담습니다. 탭을 열어
+          두고 녹화가 끝나면 영상을 저장하세요. 마이크나 카메라는 사용하지
+          않습니다. 새로고침 전에 작업을 저장하세요.
+        </p>
       </div>
       <p role="alert" id="error"></p>
     </dialog>

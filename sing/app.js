@@ -1,6 +1,10 @@
+import { backing, mix, lead } from "./accompaniment.js";
+import { keys } from "./music.js";
+import { openRecorder, record } from "./record.js";
 import { initChimera } from "../src/wasm/chimera.ts";
 import {
   createIcons,
+  Video,
   ArrowUpRight,
   Fingerprint,
   Upload,
@@ -24,6 +28,7 @@ const $ = (s) => document.querySelector(s);
 const icons = () =>
   createIcons({
     icons: {
+      Video,
       ArrowUpRight,
       Fingerprint,
       Upload,
@@ -50,6 +55,11 @@ let score = example(),
   job,
   active = -1,
   animation,
+  bed,
+  mixed,
+  movie,
+  filmURL,
+  activePart,
   last = 0,
   url,
   ready = false;
@@ -64,6 +74,24 @@ const warning = (s) => {
   $("#warning").hidden = !s;
 };
 const shift = () => Number($("#shift").value);
+for (const [i, k] of keys.entries()) {
+  const f = i - 7;
+  $("#key").add(
+    new Option(
+      k + " · " + (f ? (f < 0 ? "♭" : "♯") + Math.abs(f) : "조표 없음"),
+      f,
+    ),
+  );
+}
+function updateKey() {
+  $("#key").value = score.fifths || 0;
+  for (let m = 36; m <= 88; m++)
+    $("#pitch").options[m - 36].text = pitch(m, score.fifths);
+}
+$("#key").onchange = () =>
+  edit((s) => {
+    s.fifths = Number($("#key").value);
+  });
 for (let m = 36; m <= 88; m++) $("#pitch").add(new Option(pitch(m), m));
 $("#pitch").add(new Option("쉼표", 0));
 for (let s = -12; s <= 12; s++)
@@ -83,7 +111,7 @@ function select(i) {
 function pose(t = 0, dt = 0) {
   const n = score.notes[active >= 0 ? active : selected] ?? score.notes[0];
   $("#syllable").textContent = n.lyric || "쉼";
-  $("#target").textContent = pitch(n.midi ? n.midi + shift() : 0);
+  $("#target").textContent = pitch(n.midi ? n.midi + shift() : 0, score.fifths);
   const hz = draw?.(voice, take, t, dt);
   $("#hz").textContent = (hz || "—") + " Hz";
 }
@@ -93,6 +121,8 @@ function display(t) {
 }
 function paint() {
   active = -1;
+  updateKey();
+  activePart = null;
   $("#staff").innerHTML = staff(score, compact.matches);
   $("#stats").textContent =
     score.meter +
@@ -106,6 +136,7 @@ function paint() {
   pose();
 }
 function mode(state) {
+  $("#record").disabled = state === "busy" || !ready;
   $("#download").disabled = state === "busy" || !ready;
   const [name, label] =
     state === "play"
@@ -120,13 +151,18 @@ function mode(state) {
   icons();
 }
 function stop() {
+  if (movie) {
+    movie.abort();
+    return;
+  }
   job?.abort();
   job = null;
   player.pause();
   cancelAnimationFrame(animation);
-  if (take) player.currentTime = 0;
+  if (url) player.currentTime = 0;
   $("#staff .active")?.classList.remove("active");
   active = -1;
+  activePart = null;
   display(0);
   pose();
   mode("idle");
@@ -139,7 +175,7 @@ function invalidate() {
     player.removeAttribute("src");
     player.load();
   }
-  take = url = null;
+  mixed = bed = take = url = null;
   pose();
 }
 function replace(s, source) {
@@ -177,10 +213,15 @@ function frame(t) {
     (n) => (end += (n.beats * 60) / score.bpm) > t,
   );
   if (index < 0) index = score.notes.length - 1;
-  if (active !== index) {
-    $("#staff .active")?.classList.remove("active");
+  const beat = (Math.max(0, t - lead) * score.bpm) / 60;
+  const el =
+    Array.from(document.querySelectorAll('[data-i="' + index + '"]')).findLast(
+      (n) => Number(n.dataset.at) <= beat + 0.0001,
+    ) || $('[data-i="' + index + '"]');
+  if (activePart !== el) {
+    activePart?.classList.remove("active");
+    activePart = el;
     active = index;
-    const el = $('[data-i="' + active + '"]');
     el.classList.add("active");
     const box = el.getBoundingClientRect(),
       parent = $("#staff"),
@@ -196,49 +237,111 @@ function tick() {
   frame(player.currentTime);
   if (!player.paused) animation = requestAnimationFrame(tick);
 }
-async function perform(save) {
+function lockFilm(on) {
+  for (const el of document.querySelectorAll(
+    "header,.title,.grid .sheet,aside,footer,#play,#download,#seek,#stop",
+  ))
+    el.inert = on;
+  $("#record").classList.toggle("rolling", on);
+  $("#record").innerHTML = on
+    ? '<i data-lucide="square"></i><span>종료</span>'
+    : '<i data-lucide="video"></i><span>녹화</span>';
+  $("#record").setAttribute("aria-label", on ? "녹화 종료" : "영상 녹화");
+  $("#live").textContent = on ? "REC" : "STANDBY";
+  $("#live").classList.toggle("on", on);
+  icons();
+}
+function clearFilm() {
+  if (filmURL) URL.revokeObjectURL(filmURL);
+  filmURL = null;
+  $("#movieResult").hidden = true;
+}
+$("#dismiss").onclick = clearFilm;
+async function prepare() {
+  if (url) return;
+  if (
+    score.notes.some(
+      (n) => n.midi && (n.midi + shift() < 30 || n.midi + shift() > 90),
+    )
+  )
+    throw Error("보컬의 음역을 벗어났어요. 조옮김을 조절해 주세요.");
+  const ctl = (job = new AbortController());
+  mode("busy");
+  if (!take) {
+    status("합성 중 0%");
+    const voiceTake = await engine.sing(
+      score,
+      voice,
+      shift(),
+      $("#style").value,
+      ctl.signal,
+      (p) => status("합성 중 " + p + "%"),
+    );
+    ctl.signal.throwIfAborted();
+    take = voiceTake;
+  }
+  const style = $("#band").value;
+  if (!bed && style !== "off") {
+    status("반주 준비 중");
+    const track = await backing(score, shift(), style, take);
+    ctl.signal.throwIfAborted();
+    bed = track;
+  }
+  mixed = mix(take, bed, Number($("#volume").value));
+  job = null;
+  player.src = url = engine.speechUrl({ ...take, samples: mixed });
+  player.currentTime = Number($("#seek").value);
+  mode("idle");
+  status("노래 듣기");
+}
+async function perform(action) {
   if (!ready) return;
+  if (movie) {
+    movie.abort();
+    return;
+  }
   if (job) {
     stop();
     return;
   }
-  if (!save && !player.paused) {
+  if (action === "play" && !player.paused) {
     player.pause();
+    cancelAnimationFrame(animation);
     mode("idle");
     status("일시 정지");
     return;
   }
+  let session;
   try {
-    if (!take) {
-      if (
-        score.notes.some(
-          (n) => n.midi && (n.midi + shift() < 30 || n.midi + shift() > 90),
-        )
-      )
-        throw Error("보컬의 음역을 벗어났어요. 조옮김을 조절해 주세요.");
-      job = new AbortController();
-      $("#download").disabled = true;
-      mode("busy");
-      status("합성 중 0%");
-      take = await engine.sing(
-        score,
-        voice,
-        shift(),
-        $("#style").value,
-        job.signal,
-        (p) => status("합성 중 " + p + "%"),
-      );
-      job = null;
-      player.src = url = engine.speechUrl(take);
-      player.currentTime = Number($("#seek").value);
-      mode("idle");
-      status("노래 듣기");
+    if (action === "record") {
+      stop();
+      session = openRecorder();
     }
-    if (save) {
+    await prepare();
+    if (action === "wav") {
       const a = document.createElement("a");
       a.href = url;
       a.download = score.title + "-CHIMERA.wav";
       a.click();
+    } else if (action === "record") {
+      movie = new AbortController();
+      lockFilm(true);
+      status("녹화 중");
+      const result = await record(
+        session,
+        score,
+        mixed,
+        take.rate,
+        voice,
+        frame,
+        movie.signal,
+      );
+      clearFilm();
+      filmURL = URL.createObjectURL(result.blob);
+      $("#movieLink").href = filmURL;
+      $("#movieLink").download = score.title + "-CHIMERA." + result.ext;
+      $("#movieResult").hidden = false;
+      $("#movieResult").scrollIntoView({ block: "nearest" });
     } else {
       await player.play();
       status("노래하는 중");
@@ -253,29 +356,56 @@ async function perform(save) {
     warning(
       e.name === "NotAllowedError" ? "재생을 한 번 더 눌러 주세요." : e.message,
     );
+  } finally {
+    if (session) session.ctx.close();
+    if (session && movie) {
+      movie = null;
+      lockFilm(false);
+      stop();
+    }
   }
 }
+function remix(reset) {
+  const playing = !player.paused;
+  const t = Number($("#seek").value);
+  if (job) stop();
+  player.pause();
+  cancelAnimationFrame(animation);
+  if (url) URL.revokeObjectURL(url);
+  url = mixed = null;
+  if (reset) bed = null;
+  if (!take) return;
+  mode("idle");
+  display(t);
+  status("노래 듣기");
+  if (playing) perform("play");
+}
+$("#volume").oninput = () =>
+  ($("#amount").textContent = $("#volume").value + "%");
+$("#volume").onchange = () => remix(false);
+$("#band").onchange = () => {
+  $("#volume").disabled = $("#band").value === "off";
+  remix(true);
+};
 player.onended = stop;
-$("#play").onclick = () => perform(false);
-$("#download").onclick = () => perform(true);
+$("#play").onclick = () => perform("play");
+$("#download").onclick = () => perform("wav");
+$("#record").onclick = () => perform("record");
 $("#stop").onclick = stop;
 $("#seek").oninput = (e) => {
   const t = Number(e.target.value);
-  if (take) player.currentTime = t;
+  if (url) player.currentTime = t;
   frame(t);
-  $("#staff .active")?.classList.remove("active");
-  active = -1;
-  pose(t);
 };
 $("#staff").onclick = (e) => {
   const g = e.target.closest("[data-i]");
   if (!g) return;
   if (!player.paused || job) stop();
   select(+g.dataset.i);
-  const t = selected
-    ? 0.32 + seconds({ ...score, notes: score.notes.slice(0, selected) })
+  const t = Number(g.dataset.at)
+    ? lead + (Number(g.dataset.at) * 60) / score.bpm
     : 0;
-  if (take) player.currentTime = t;
+  if (url) player.currentTime = t;
   frame(t);
 };
 $("#staff").onkeydown = (e) => {
@@ -323,6 +453,22 @@ $("#voices").onclick = (e) => {
 };
 $("#reset").onclick = () => replace(example(), "DEMO SCORE");
 dialogs(() => score, replace);
+document.addEventListener(
+  "drop",
+  (e) => {
+    if (movie) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  },
+  true,
+);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && movie) {
+    movie.abort();
+    warning("탭을 벗어나 녹화된 구간까지만 저장합니다.");
+  }
+});
 compact.onchange = paint;
 icons();
 paint();
@@ -335,7 +481,7 @@ try {
   pose();
   status("노래 듣기");
   ready = true;
-  $("#download").disabled = $("#play").disabled = false;
+  $("#record").disabled = $("#download").disabled = $("#play").disabled = false;
 } catch (e) {
   status("엔진 로드 실패");
   warning(e.message);

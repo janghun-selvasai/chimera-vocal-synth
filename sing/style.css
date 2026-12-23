@@ -673,3 +673,152 @@ textarea {
     font-size: 11px;
   }
 }
+#key {
+  width: auto;
+  max-width: 137px;
+  font-size: 12px;
+  background: #f7f6fe;
+  border-color: #e7e4fa;
+  color: #5037bd;
+  font-weight: 650;
+}
+.mixrow {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 20px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 14px;
+}
+.mixrow select {
+  padding: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+#amount {
+  float: right;
+  color: var(--v);
+  font-weight: 600;
+}
+#volume {
+  display: block;
+  margin: 9px 0;
+  width: 100%;
+  accent-color: var(--v);
+}
+#record {
+  color: #5843ba;
+  background: #f3f0ff;
+  border-color: #e2dcfc;
+}
+#record.rolling {
+  color: white;
+  background: #c12c48;
+}
+#movieResult {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #e5e1ff;
+  border-radius: 14px;
+  margin-bottom: 15px;
+  font-weight: 600;
+}
+#movieResult a {
+  margin-left: auto;
+  color: #4934b8;
+}
+#movieResult button {
+  padding: 0 8px;
+}
+#staff svg {
+  min-width: 0;
+}
+.sheet > .row {
+  padding: 14px 19px;
+}
+.stage {
+  padding: 15px 19px;
+}
+.settings {
+  padding: 16px 18px;
+}
+#voices {
+  margin: 11px 0;
+}
+.player {
+  gap: 10px;
+  padding: 14px 18px;
+}
+@media (max-width: 1080px) {
+  #record span {
+    display: none;
+  }
+  #record.rolling span {
+    display: inline;
+  }
+  .player {
+    gap: 6px;
+    padding: 12px;
+  }
+  .progress .row {
+    gap: 0;
+  }
+  .progress {
+    margin-right: 3px;
+  }
+}
+@media (max-width: 660px) {
+  .sheet > .row {
+    padding: 10px;
+    gap: 7px;
+  }
+  .sheet h2 {
+    font-size: 15px;
+    gap: 4px;
+  }
+  #stats {
+    display: none;
+  }
+  #key {
+    max-width: 109px;
+  }
+  #lyrics {
+    font-size: 12px;
+  }
+  .player {
+    gap: 5px;
+    padding: 11px 8px;
+  }
+  #record,
+  #download {
+    padding: 8px;
+    font-size: 11px;
+  }
+  #download svg {
+    display: none;
+  }
+  .player output {
+    font-size: 10px;
+  }
+  #movieResult {
+    font-size: 12px;
+    padding: 11px;
+  }
+  #staff svg {
+    width: 100%;
+  }
+  .mixrow {
+    gap: 16px;
+  }
+}
+@media (max-width: 380px) {
+  #stop {
+    display: none;
+  }
+  #record.rolling span {
+    display: none;
+  }
+}

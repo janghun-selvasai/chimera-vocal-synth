@@ -12,7 +12,7 @@ Node 22.19 or later run:
 
 ```sh
 npm ci --prefix sing
-node --test sing/score.test.js
+node --test sing/*.test.js
 node sing/build.mjs
 ```
 
@@ -51,3 +51,23 @@ per attack, a hyphen for melisma, a trailing space for a word break. The server 
 uses the first part and voice. MIDI takes the first non-drum track, prioritizing
 higher simultaneous notes. Playback uses a single tempo. Staff symbols are
 simplified, especially for rests and tuplets. No account-based score storage.
+
+## Playback, engraving and video
+
+The editor stores concert MIDI and a signed fifths count. The key menu changes
+spelling only. The semitone shift affects audio, including accompaniment.
+Bar boundaries are computed in quarter beats. The display splits tied notes at
+barlines without adding syllables. It uses Bravura music symbols (OFL 1.1,
+license distributed in music-symbols.LICENSE.txt). Only the initial key and
+meter and the first supported chord symbol per measure are read. A printed
+symbol carries forward until the next change. With no chord chart the arranger
+estimates triads from melody and key. Rhythmic engraving remains approximate
+for tuplets, dense passages, and nonstandard durations.
+
+Web Audio renders the backing track on the same timeline as the vocal PCM,
+including the 320 ms engine lead-in. The WAV, player and recording all use
+the same mix. Video uses the Web Audio clock, a dedicated 1280 × 720 canvas
+and MediaRecorder. It prefers H.264/AAC MP4 on supported browsers and offers
+WebM where needed. Recording is local, requires a foreground tab and does not
+request access to a camera, microphone or screen. Save the result before
+reloading the page or recording another take.

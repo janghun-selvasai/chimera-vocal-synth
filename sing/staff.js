@@ -1,173 +1,319 @@
-import { pitch } from "./score.js";
-const clef =
-  '<path d="M13 66 C29 71 37 51 24 45 C13 40 8 55 17 58 C11 50 23 45 26 53 C30 65 9 69 7 52 C5 39 38 21 21 1 C7 13 18 39 21 58 L24 76 C26 89 7 88 10 78 C12 71 21 77 16 82 C21 83 24 80 22 73 L15 22 Q14 15 22 9 C28 24 2 33 2 51 Q1 62 13 66" fill="currentColor"/>';
-function symbol(n, x) {
-  if (!n.midi && n.beats >= 2)
-    return (
-      '<rect x="' +
-      (x - 7) +
-      '" y="' +
-      (n.beats >= 4 ? 46 : 51) +
-      '" width="14" height="5"/>' +
-      (n.beats === 3 ? '<circle cx="' + (x + 12) + '" cy="51" r="2"/>' : "")
+import { spelling, splitBars, harmonize } from "./music.js";
+
+// The same self-contained vector systems are used by the editor and the video.
+const glyph = (code, x, y, scale = 1) =>
+  '<path transform="translate(' +
+  x +
+  " " +
+  y +
+  ") scale(" +
+  scale +
+  ')" d="' +
+  __MUSIC_GLYPHS__[code] +
+  '"/>';
+const line = (x, y, x2, y2, stroke = 1.25, color = "currentColor") =>
+  '<path d="M' +
+  x +
+  " " +
+  y +
+  "L" +
+  x2 +
+  " " +
+  y2 +
+  '" stroke="' +
+  color +
+  '" stroke-width="' +
+  stroke +
+  '"/>';
+const text = (x, y, s, size = 15, color = "currentColor") =>
+  '<text x="' +
+  x +
+  '" y="' +
+  y +
+  '" font-size="' +
+  size +
+  '" font-weight="600" fill="' +
+  color +
+  '">' +
+  s +
+  "</text>";
+const digits = (n, x, y) =>
+  String(n)
+    .split("")
+    .map((d, i, ds) => glyph(0xe080 + Number(d), x - 8 * ds.length + 16 * i, y))
+    .join("");
+const yOf = (step) => 100 - step * 5;
+const keySteps = [
+  [6, 9, 5, 8, 4, 7, 3],
+  [10, 7, 11, 8, 5, 9, 6],
+];
+function header(f, num, den, left) {
+  let s = glyph(0xe050, 14, 80);
+  for (let k = 0; k < Math.abs(f); k++)
+    s += glyph(
+      f < 0 ? 0xe260 : 0xe262,
+      47 + 11 * k,
+      yOf(keySteps[Number(f > 0)][k]),
     );
-  if (!n.midi && n.beats < 1)
-    return (
-      '<path d="M' +
-      (x + 5) +
-      ' 47l-7 19" stroke="currentColor" stroke-width="2"/><circle cx="' +
-      (x - 1) +
-      '" cy="49" r="3"/><path d="M' +
-      (x - 3) +
-      ' 51q6 4 9-5" stroke="currentColor" stroke-width="1.3" fill="none"/>'
-    );
-  if (!n.midi)
-    return (
-      '<path d="M' +
-      x +
-      ' 42l6 9 -6 7 6 8q-13 -6 -5 5q-11 -8 0 -8l-4 -6 6 -7Z"/>'
-    );
-  const step =
-    (Math.floor(n.midi / 12) - 5) * 7 +
-    [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][n.midi % 12];
-  const y = 86 - step * 5,
-    dir = y < 56 ? 1 : -1,
-    dx = x - dir * 6,
-    tip = y + dir * 30;
-  let s = "";
-  for (let l = 86; l <= y; l += 10)
-    s += '<path stroke="currentColor" d="M' + (x - 11) + " " + l + 'h22"/>';
-  for (let l = 26; l >= y; l -= 10)
-    s += '<path stroke="currentColor" d="M' + (x - 11) + " " + l + 'h22"/>';
-  if (pitch(n.midi).includes("♯"))
-    s +=
-      '<text x="' + (x - 16) + '" y="' + (y + 5) + '" font-size="16">♯</text>';
-  s +=
-    '<ellipse transform="translate(' +
+  return s + digits(num, left - 20, 60) + digits(den, left - 20, 80);
+}
+function tie(x, x2, y) {
+  const w = x2 - x,
+    h = Math.min(13, w * 0.25);
+  return (
+    '<path d="M' +
     x +
     " " +
     y +
-    ') rotate(-21)" rx="6.6" ry="4.1" stroke="currentColor" stroke-width="1.6" fill="' +
-    (n.beats >= 2 ? "white" : "currentColor") +
-    '"/>';
-  if (n.beats < 4)
-    s +=
-      '<path d="M' +
-      dx +
-      " " +
-      y +
-      " V" +
-      tip +
-      '" stroke="currentColor" stroke-width="1.5"/>';
-  for (let i = 0; i < (n.beats < 0.5 ? 2 : n.beats < 1 ? 1 : 0); i++)
-    s +=
-      '<path d="M' +
-      dx +
-      " " +
-      (tip - i * dir * 6) +
-      "q13 " +
-      -dir * 8 +
-      " 8 " +
-      -dir * 17 +
-      "q2 " +
-      dir * 7 +
-      " -8 " +
-      dir * 10 +
-      'Z"/>';
-  if ([0.375, 0.75, 1.5, 3, 6].includes(n.beats))
-    s += '<circle cx="' + (x + 13) + '" cy="' + (y - 3) + '" r="2"/>';
-  return s;
+    "q" +
+    w / 2 +
+    " " +
+    h +
+    " " +
+    w +
+    " 0q" +
+    -w / 2 +
+    " " +
+    (h - 4) +
+    " " +
+    -w +
+    ' 0Z" transform="translate(0 0)"/>'
+  );
 }
-export function staff(score, small) {
-  const [num, den] = score.meter.split("/").map(Number),
-    bar = (num * 4) / den;
-  let total = 0,
-    rows = [],
-    row = [],
-    first = 0;
-  for (const [i, n] of score.notes.entries()) {
-    const measure = Math.floor((total + 0.001) / bar);
-    if (
-      row.length &&
-      (measure - first >= (small ? 1 : 2) || row.length >= (small ? 6 : 12))
-    ) {
-      rows.push(row);
-      row = [];
-      first = measure;
+function shape(n) {
+  const { x, y, beats } = n;
+  const dot = [0.375, 0.75, 1.5, 3, 6].some((d) => Math.abs(d - beats) < 0.001);
+  const duration = dot ? beats / 1.5 : beats;
+  const flags =
+    duration < 0.18 ? 3 : duration < 0.36 ? 2 : duration < 0.8 ? 1 : 0;
+  let out = "";
+  if (!n.midi)
+    out += glyph(
+      duration >= 4 ? 0xe4e3 : duration >= 2 ? 0xe4e4 : 0xe4e5 + flags,
+      x - 5,
+      duration >= 4 ? 60 : 70,
+    );
+  else {
+    for (let p = 100; p <= y; p += 10) out += line(x - 10, p, x + 10, p);
+    for (let p = 40; p >= y; p -= 10) out += line(x - 10, p, x + 10, p);
+    if (n.acc != null)
+      out += glyph(
+        [0xe264, 0xe260, 0xe261, 0xe262, 0xe263][n.acc + 2],
+        x - 18,
+        y,
+        0.9,
+      );
+    out += glyph(
+      duration >= 4 ? 0xe0a2 : duration >= 2 ? 0xe0a3 : 0xe0a4,
+      x - (duration >= 4 ? 8 : 5.9),
+      y,
+    );
+    if (duration < 4) {
+      const dir = n.dir ?? (y <= 70 ? 1 : -1),
+        stem = x - dir * 5.35,
+        tip = n.tip ?? y + dir * 32;
+      out += line(stem, y, stem, tip);
+      if (flags) {
+        if (n.next) {
+          const x2 = n.next.x - dir * 5.35,
+            t2 = n.next.tip;
+          for (let j = 0; j < Math.min(flags, n.next.flags); j++)
+            out += line(
+              stem,
+              tip - dir * (2 + 6 * j),
+              x2,
+              t2 - dir * (2 + 6 * j),
+              4,
+            );
+        }
+        if (!n.next && !n.prev)
+          out += glyph(0xe240 + 2 * (flags - 1) + Number(dir > 0), stem, tip);
+        else
+          for (
+            let j = Math.max(n.prev?.flags || 0, n.next?.flags || 0);
+            j < flags;
+            j++
+          )
+            out += line(
+              stem,
+              tip - dir * (2 + 6 * j),
+              stem + (n.next ? 8 : -8),
+              tip - dir * (2 + 6 * j),
+              4,
+            );
+      }
     }
-    row.push({ n, i, measure });
-    total += n.beats;
+    if (n.from) out += tie(n.barLeft + 1, x - 4, y + 6);
+    if (n.to) out += tie(x + 4, n.barRight - 2, y + 6);
   }
-  rows.push(row);
-  return rows
-    .map((r) => {
-      const width = small ? 395 : 790,
-        cell = (width - 90) / Math.max(r.length, small ? 4 : 8);
-      const top = Math.min(
-        ...r.map(({ n }) =>
-          n.midi > 76 ? -Math.ceil((n.midi - 76) * 3.5) : 0,
-        ),
-      );
-      const bottom = Math.max(
-        ...r.map(({ n }) =>
-          n.midi && n.midi < 58 ? Math.ceil((58 - n.midi) * 3.5) : 0,
-        ),
-      );
-      let svg =
-        '<svg viewBox="0 ' +
+  if (dot)
+    out +=
+      '<circle cx="' +
+      (x + 11) +
+      '" cy="' +
+      (y % 10 === 0 ? y - 5 : y) +
+      '" r="1.9"/>';
+  return out;
+}
+function alignBeams(events, group) {
+  let run = [];
+  function flush() {
+    if (run.length < 2) {
+      run = [];
+      return;
+    }
+    const first = run[0],
+      last = run.at(-1);
+    const dir = run.reduce((s, n) => s + n.y, 0) / run.length < 70 ? 1 : -1;
+    const rise = Math.max(-7, Math.min(7, (last.y - first.y) * 0.45));
+    const offset = (n) => (rise * (n.x - first.x)) / (last.x - first.x);
+    const tip =
+      (dir < 0 ? Math.min : Math.max)(...run.map((n) => n.y - offset(n))) +
+      dir * 29;
+    run.forEach((n, i) =>
+      Object.assign(n, {
+        dir,
+        tip: tip + offset(n),
+        next: run[i + 1],
+        prev: run[i - 1],
+      }),
+    );
+    run = [];
+  }
+  for (const n of events) {
+    if (!n.midi || n.beats >= 0.8) {
+      flush();
+      continue;
+    }
+    if (
+      run.length &&
+      Math.floor((run[0].offset + 0.001) / group) !==
+        Math.floor((n.offset + 0.001) / group)
+    )
+      flush();
+    n.flags = n.beats < 0.18 ? 3 : n.beats < 0.36 ? 2 : 1;
+    run.push(n);
+  }
+  flush();
+}
+export function staff(score, small = false) {
+  const bars = splitBars(score),
+    chords = harmonize(score, bars);
+  const [num, den] = score.meter.split("/").map(Number),
+    f = score.fifths || 0;
+  const perLine = small ? 1 : 2,
+    left = 84 + Math.abs(f) * 11;
+  const rows = [];
+  for (let i = 0; i < bars.length; i += perLine) {
+    const row = bars.slice(i, i + perLine);
+    const count = Math.max(...row.map((b) => b.parts.length));
+    const bw = Math.max(
+      310,
+      Math.ceil(count * 36),
+      (small ? 396 : 790) - left - 10 > 0
+        ? ((small ? 396 : 790) - left - 10) / perLine
+        : 0,
+    );
+    const width = left + perLine * bw + 10;
+    const end = left + row.length * bw;
+    let content = header(f, num, den, left),
+      top = 0,
+      bottom = 0,
+      notes = "";
+    for (let y = 50; y <= 90; y += 10)
+      content += line(6, y, end, y, 1, "#9c9bac");
+    content += line(6, 50, 6, 90);
+    for (const [j, b] of row.entries()) {
+      const x0 = left + j * bw,
+        x1 = x0 + bw;
+      const active = new Map();
+      const events = b.parts.map((part, k) => {
+        const { midi, beats, offset } = part;
+        const { step, alt, key, name } = spelling(midi || 71, f);
+        const before = active.get(step) ?? key;
+        if (midi) active.set(step, alt);
+        const y = midi ? yOf(step) : 70;
+        top = Math.min(top, y - 40);
+        bottom = Math.max(bottom, y - 105);
+        const advance = (k, o) =>
+          x0 +
+          12 +
+          (bw - 24) * ((0.5 * k) / b.parts.length + (0.5 * o) / b.size);
+        const a = advance(k, offset),
+          z = advance(k + 1, offset + beats);
+        const x =
+          !midi && beats === b.size
+            ? (x0 + x1) / 2
+            : a + Math.min(26, (z - a) * 0.5);
+        return {
+          ...part,
+          x,
+          y,
+          a,
+          z,
+          name,
+          barLeft: x0,
+          barRight: x1,
+          acc: midi && before !== alt && !part.from ? alt : null,
+        };
+      });
+      alignBeams(events, den === 8 && num % 3 === 0 ? 1.5 : num === 4 ? 2 : 1);
+      content +=
+        text(x0 + 9, 22, b.index + 1, 11, "#818396") +
+        text(x0 + 42, 23, chords[b.index].name, 16, "#6654aa");
+      if (!j) content += line(x0, 50, x0, 90, 1, "#9391a5");
+      content += line(x1, 50, x1, 90, 1.3);
+      if (b.index === bars.length - 1)
+        content += line(x1 - 4, 50, x1 - 4, 90, 3.5);
+      for (const n of events) {
+        const w = Math.min(60, n.z - n.a - 2);
+        const id =
+          'data-i="' + n.i + '" data-at="' + n.at + '" data-x="' + n.x + '"';
+        const tint =
+          '<rect class="highlight" opacity=".66" x="' +
+          (n.x - w / 2) +
+          '" y="31" rx="9" width="' +
+          w +
+          '" height="114"/>';
+        notes +=
+          "<g " +
+          id +
+          ' role="button" tabindex="0" aria-label="' +
+          (n.i + 1) +
+          "번 " +
+          (n.midi ? n.name : "쉼표") +
+          " " +
+          n.lyric +
+          '">' +
+          tint +
+          '<rect fill="transparent" x="' +
+          n.a +
+          '" width="' +
+          (n.z - n.a) +
+          '" y="29" height="125"/><g class="note">' +
+          shape(n) +
+          text(
+            n.x,
+            134 + Math.max(0, ...events.map((e) => e.y - 105)),
+            n.lyric,
+            19,
+          ) +
+          "</g></g>";
+      }
+    }
+    rows.push(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 ' +
         top +
         " " +
         width +
         " " +
-        (148 - top + bottom) +
-        '" text-anchor="middle"><g stroke="#a7a6b5" stroke-width="1">' +
-        Array.from(
-          { length: 5 },
-          (_, k) => '<path d="M5 ' + (36 + k * 10) + " H" + (width - 6) + '"/>',
-        ).join("") +
-        '<path d="M5 36v40 M' +
-        (width - 6) +
-        ' 36v40"/></g><text x="14" y="21" fill="#858599" font-size="12">' +
-        (r[0].measure + 1) +
-        '</text><g transform="translate(13 10)">' +
-        clef +
-        '</g><g font-family="Georgia" font-weight="bold" font-size="23"><text x="57" y="54">' +
-        num +
-        '</text><text x="57" y="74">' +
-        den +
-        "</text></g>";
-      r.forEach(({ i, n, measure }, k) => {
-        const left = 78 + cell * k,
-          x = left + cell / 2;
-        if (k && measure !== r[k - 1].measure)
-          svg += '<path stroke="#aaa9ba" d="M' + left + ' 36v40"/>';
-        // Only validated single Hangul syllables, spaces or hyphens enter this SVG.
-        svg +=
-          '<g data-i="' +
-          i +
-          '" role="button" aria-label="' +
-          (i + 1) +
-          "번 " +
-          pitch(n.midi) +
-          " " +
-          n.lyric +
-          '" tabindex="0"><rect class="highlight" x="' +
-          (left + 2) +
-          '" y="4" width="' +
-          (cell - 4) +
-          '" height="' +
-          (132 + bottom) +
-          '" rx="10"/><g class="note">' +
-          symbol(n, x) +
-          '<text x="' +
-          x +
-          '" y="' +
-          (121 + bottom) +
-          '" font-size="19" font-weight="600">' +
-          n.lyric +
-          "</text></g></g>";
-      });
-      return svg + "</svg>";
-    })
-    .join("");
+        (154 + bottom - top) +
+        '" text-anchor="middle" fill="currentColor" color="#202036"><g pointer-events="none">' +
+        content +
+        "</g>" +
+        notes +
+        "</svg>",
+    );
+  }
+  return rows.join("");
 }
