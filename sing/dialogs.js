@@ -54,21 +54,15 @@ export function dialogs(current, replace) {
   async function refresh() {
     user = await api("me");
     $("#account span").textContent = user.signedIn ? "내 계정" : "로그인";
-    const left = user.signedIn ? user.limits.budget - user.usage.cost : 0;
-    const exhausted = user.signedIn && left < user.limits.hold;
-    const info = user.signedIn
-      ? user.month +
-        " · 사이트 분석 예산 $20 중 약 $" +
-        (left / 1e6).toFixed(2) +
-        " 남음 (매월 1일 한국 시간 갱신)"
-      : "PDF와 이미지 분석에는 패스키 로그인이 필요합니다.";
-    $("#balance").textContent = info;
-    $("#quota").textContent = info;
-    $("#analyze").textContent = exhausted
-      ? "남은 예산 부족"
+    const exhausted = user.exhausted;
+    const info = exhausted
+      ? "이번 달 분석 사용량이 남아 있지 않습니다."
       : user.signedIn
-        ? "GPT-6.3 Astra로 분석"
-        : "패스키로 로그인";
+        ? ""
+        : "PDF와 이미지 분석에는 패스키 로그인이 필요합니다.";
+    $("#balance").textContent = info || "패스키로 로그인되어 있습니다.";
+    $("#quota").textContent = info;
+    $("#analyze").textContent = "악보 분석하기";
     $("#analyze").disabled = exhausted;
   }
   function action(id, fn) {
@@ -81,7 +75,7 @@ export function dialogs(current, replace) {
       btn.disabled = true;
       $("form button").disabled = true;
       if (id === "#analyze" && user?.signedIn)
-        btn.textContent = "GPT-6.3 · 악보를 읽는 중…";
+        btn.textContent = "악보를 분석하는 중…";
       try {
         await fn();
       } catch (e) {
@@ -207,7 +201,7 @@ export function dialogs(current, replace) {
       const score = validate(
         await api("analyze", image, { "X-Staff": JSON.stringify(hints) }),
       );
-      replace(score, "GPT-6.3 ASTRA");
+      replace(score, "MY SCORE");
       dialog.close();
     } finally {
       $("#file").disabled = $("#page").disabled = false;

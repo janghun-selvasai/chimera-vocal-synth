@@ -142,11 +142,7 @@ async function analyze(request, env, uid) {
     .prepare(reserve)
     .bind(id, month(), uid, Date.now(), limits.hold, limits.budget)
     .first();
-  if (!ok)
-    return fail(
-      "이번 달 남은 예산이 부족합니다. 처리 중인 분석이 끝나거나 다음 달 1일에 다시 시도해 주세요.",
-      429,
-    );
+  if (!ok) return fail("이번 달 분석 사용량이 남아 있지 않습니다.", 429);
   let started = false;
   try {
     let encoded = "";
@@ -191,9 +187,9 @@ async function analyze(request, env, uid) {
       if (response.status < 500) started = false;
       return fail(
         response.status === 403 || response.status === 404
-          ? "GPT-6.3 Astra 모델 접근 권한을 확인해 주세요."
+          ? "분석 서비스에 연결할 수 없습니다. 관리자에게 문의해 주세요."
           : response.status === 429
-            ? "OpenAI 사용량 또는 요청 한도를 확인해 주세요."
+            ? "요청이 많습니다. 잠시 후 다시 시도해 주세요."
             : "OpenAI 연결 오류 (" +
               response.status +
               "). 운영자에게 문의해 주세요.",
@@ -213,7 +209,7 @@ async function analyze(request, env, uid) {
         .find((c) => c.type === "output_text").text,
     );
     try {
-      return json({ ...unfold(raw), model: data.model });
+      return json(unfold(raw));
     } catch {
       return fail(
         "읽을 수 있는 멜로디가 없거나 너무 깁니다. 짧고 선명한 악보로 시도해 주세요.",
@@ -253,7 +249,10 @@ async function handle(request, env) {
           .bind(month())
           .first()
       : null;
-    return json({ signedIn: !!uid, usage, limits, month: month() });
+    return json({
+      signedIn: !!uid,
+      exhausted: !!uid && usage.cost + limits.hold > limits.budget,
+    });
   }
   if (request.method !== "POST" || request.headers.get("Origin") !== origin)
     return fail("허용되지 않은 요청입니다.", 403);

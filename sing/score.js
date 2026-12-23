@@ -1,3 +1,4 @@
+import { spelling, widthOf, chord } from "./music.js";
 export const seconds = (score) =>
   (score.notes.reduce((t, n) => t + n.beats, 0) * 60) / score.bpm;
 export function validate(score) {
@@ -33,21 +34,28 @@ export function validate(score) {
     title: String(score.title || "새 악보").slice(0, 70),
     bpm: score.bpm,
     meter: score.meter,
+    fifths:
+      Number.isInteger(score.fifths) && Math.abs(score.fifths) <= 7
+        ? score.fifths
+        : 0,
+    chords: Array.isArray(score.chords)
+      ? score.chords.map((s) => chord(s)?.name || "")
+      : [],
+    pickup:
+      score.pickup >= 0.1 && score.pickup < widthOf(score.meter)
+        ? Number(score.pickup)
+        : 0,
     warning: String(score.warning || "").slice(0, 250),
     notes: score.notes,
   };
 }
-export const pitch = (m) =>
-  m
-    ? ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][
-        m % 12
-      ] +
-      (Math.floor(m / 12) - 1)
-    : "쉼표";
+export const pitch = (m, fifths = 0) => (m ? spelling(m, fifths).name : "쉼표");
 export function example() {
   return {
     title: "별빛 산책",
     bpm: 104,
+    fifths: 0,
+    chords: ["C", "Dm", "C", "G", "F", "C", "G7", "C"],
     meter: "4/4",
     warning: "",
     notes: [

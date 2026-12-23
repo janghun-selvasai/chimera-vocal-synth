@@ -19,6 +19,26 @@ export async function readMidi(file) {
   score.meter = midi.header.timeSignatures[0]?.timeSignature.join("/") || "4/4";
   score.warning =
     "첫 멜로디 트랙의 가장 높은 음과 첫 템포를 가져왔어요. 가사 편집에서 한글을 입력하세요.";
+  const key = midi.header.keySignatures[0];
+  if (key)
+    score.fifths =
+      [
+        "Cb",
+        "Gb",
+        "Db",
+        "Ab",
+        "Eb",
+        "Bb",
+        "F",
+        "C",
+        "G",
+        "D",
+        "A",
+        "E",
+        "B",
+        "F#",
+        "C#",
+      ].indexOf(key.key) - 7;
   const ppq = midi.header.ppq;
   let now = 0;
   for (const n of track.notes
@@ -46,6 +66,22 @@ export async function readXml(file) {
     throw Error("압축되지 않은 파트별 MusicXML 파일을 사용해 주세요.");
   const score = defaults(file),
     get = (node, sel) => node.querySelector(sel)?.textContent?.trim();
+  score.fifths = Number(get(part, "key fifths") || 0);
+  score.chords = Array.from(part.querySelectorAll("measure"), (m) => {
+    const root = get(m, "harmony root-step");
+    const alt = Number(get(m, "harmony root-alter"));
+    const kind = get(m, "harmony kind");
+    return root
+      ? root +
+          (alt === -1 ? "b" : alt === 1 ? "#" : "") +
+          ({
+            minor: "m",
+            dominant: "7",
+            "minor-seventh": "m7",
+            "major-seventh": "maj7",
+          }[kind] || "")
+      : "";
+  });
   score.title = get(xml, "work-title") || score.title;
   score.bpm = Math.round(
     Number(part.querySelector("sound[tempo]")?.getAttribute("tempo")) || 100,
