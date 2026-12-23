@@ -1,28 +1,3 @@
-export const properties = {
-  title: { type: "string" },
-  bpm: { type: "integer" },
-  meter: { type: "string" },
-  warning: { type: "string" },
-  notes: {
-    type: "array",
-    items: {
-      type: "object",
-      properties: {
-        midi: { type: "integer" },
-        beats: { type: "number" },
-        lyric: { type: "string" },
-      },
-      required: ["midi", "beats", "lyric"],
-      additionalProperties: false,
-    },
-  },
-};
-export const schema = {
-  type: "object",
-  properties,
-  required: Object.keys(properties),
-  additionalProperties: false,
-};
 export const seconds = (score) =>
   (score.notes.reduce((t, n) => t + n.beats, 0) * 60) / score.bpm;
 export function validate(score) {
@@ -32,8 +7,8 @@ export function validate(score) {
     !score.notes.some((n) => n?.midi)
   )
     throw Error("멜로디를 찾지 못했어요. 음표가 선명한 악보를 선택해 주세요.");
-  if (score.notes.length > 128 || seconds(score) > 90)
-    throw Error("한 번에 128개 음표와 쉼표, 90초 이내로 나눠 주세요.");
+  if (score.notes.length > 320 || seconds(score) > 180)
+    throw Error("한 번에 320개 음표와 쉼표, 180초 이내로 나눠 주세요.");
   if (!Number.isInteger(score.bpm) || score.bpm < 40 || score.bpm > 220)
     throw Error("템포는 40~220 BPM으로 설정해 주세요.");
   if (!/^([1-9]|1[0-2])\/(2|4|8|16)$/.test(score.meter))

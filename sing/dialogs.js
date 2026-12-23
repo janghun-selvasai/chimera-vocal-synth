@@ -67,7 +67,7 @@ export function dialogs(current, replace) {
     $("#analyze").textContent = exhausted
       ? "남은 예산 부족"
       : user.signedIn
-        ? "OpenAI로 분석"
+        ? "GPT-6.3 Astra로 분석"
         : "패스키로 로그인";
     $("#analyze").disabled = exhausted;
   }
@@ -81,7 +81,7 @@ export function dialogs(current, replace) {
       btn.disabled = true;
       $("form button").disabled = true;
       if (id === "#analyze" && user?.signedIn)
-        btn.textContent = "악보를 읽는 중…";
+        btn.textContent = "GPT-6.3 · 악보를 읽는 중…";
       try {
         await fn();
       } catch (e) {
@@ -207,7 +207,7 @@ export function dialogs(current, replace) {
       const score = validate(
         await api("analyze", image, { "X-Staff": JSON.stringify(hints) }),
       );
-      replace(score, "AI SCORE");
+      replace(score, "GPT-6.3 ASTRA");
       dialog.close();
     } finally {
       $("#file").disabled = $("#page").disabled = false;

@@ -2,6 +2,25 @@ import { pitch } from "./score.js";
 const clef =
   '<path d="M13 66 C29 71 37 51 24 45 C13 40 8 55 17 58 C11 50 23 45 26 53 C30 65 9 69 7 52 C5 39 38 21 21 1 C7 13 18 39 21 58 L24 76 C26 89 7 88 10 78 C12 71 21 77 16 82 C21 83 24 80 22 73 L15 22 Q14 15 22 9 C28 24 2 33 2 51 Q1 62 13 66" fill="currentColor"/>';
 function symbol(n, x) {
+  if (!n.midi && n.beats >= 2)
+    return (
+      '<rect x="' +
+      (x - 7) +
+      '" y="' +
+      (n.beats >= 4 ? 46 : 51) +
+      '" width="14" height="5"/>' +
+      (n.beats === 3 ? '<circle cx="' + (x + 12) + '" cy="51" r="2"/>' : "")
+    );
+  if (!n.midi && n.beats < 1)
+    return (
+      '<path d="M' +
+      (x + 5) +
+      ' 47l-7 19" stroke="currentColor" stroke-width="2"/><circle cx="' +
+      (x - 1) +
+      '" cy="49" r="3"/><path d="M' +
+      (x - 3) +
+      ' 51q6 4 9-5" stroke="currentColor" stroke-width="1.3" fill="none"/>'
+    );
   if (!n.midi)
     return (
       '<path d="M' +
