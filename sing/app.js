@@ -1,6 +1,7 @@
 import { backing, mix, lead } from "./accompaniment.js";
 import { keys } from "./music.js";
 import { openRecorder, record } from "./record.js";
+import { StreamPlayer } from "./stream.js";
 import { initChimera } from "../src/wasm/chimera.ts";
 import {
   createIcons,
@@ -63,7 +64,7 @@ let score = example(),
   last = 0,
   url,
   ready = false;
-const player = new Audio();
+const player = new StreamPlayer();
 const duration = () => seconds(score) + 0.48;
 const format = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
@@ -136,8 +137,8 @@ function paint() {
   pose();
 }
 function mode(state) {
-  $("#record").disabled = state === "busy" || !ready;
-  $("#download").disabled = state === "busy" || !ready;
+  $("#record").disabled = !!job || !ready;
+  $("#download").disabled = !!job || !ready;
   const [name, label] =
     state === "play"
       ? ["pause", "일시 정지"]
@@ -156,11 +157,15 @@ function stop() {
     movie.abort();
     return;
   }
-  job?.abort();
+  if (job) {
+    job.abort();
+    player.reset();
+    mixed = bed = take = null;
+  }
   job = null;
   player.pause();
   cancelAnimationFrame(animation);
-  if (url) player.currentTime = 0;
+  player.currentTime = 0;
   $("#staff .active")?.classList.remove("active");
   active = -1;
   activePart = null;
@@ -171,11 +176,8 @@ function stop() {
 }
 function invalidate() {
   stop();
-  if (url) {
-    URL.revokeObjectURL(url);
-    player.removeAttribute("src");
-    player.load();
-  }
+  if (url) URL.revokeObjectURL(url);
+  player.reset();
   mixed = bed = take = url = null;
   if (ready) status("노래 듣기");
   pose();
@@ -237,8 +239,18 @@ function frame(t) {
   display(t);
 }
 function tick() {
+  if (player.paused) return;
   frame(player.currentTime);
-  if (!player.paused) animation = requestAnimationFrame(tick);
+  const progress = take
+    ? Math.floor((100 * take.ready) / take.samples.length)
+    : 0;
+  const label = player.waiting
+    ? "소리 준비 중 " + progress + "%"
+    : job
+      ? "재생 중 · 합성 " + progress + "%"
+      : "노래하는 중";
+  if ($("#status").textContent !== label) status(label);
+  animation = requestAnimationFrame(tick);
 }
 function lockFilm(on) {
   for (const el of document.querySelectorAll(
@@ -260,8 +272,40 @@ function clearFilm() {
   $("#movieResult").hidden = true;
 }
 $("#dismiss").onclick = clearFilm;
-async function prepare() {
-  if (url) return;
+function render(ctl, update) {
+  if (take.ready === take.samples.length) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(__VOICE_WORKER__, { type: "module" });
+    const finish = (err) => {
+      worker.terminate();
+      if (err) reject(err);
+      else resolve();
+    };
+    ctl.signal.addEventListener("abort", () => finish(ctl.signal.reason), {
+      once: true,
+    });
+    worker.onerror = () => finish(Error("합성 엔진을 시작하지 못했어요."));
+    worker.onmessage = ({ data }) => {
+      if (ctl.signal.aborted) return;
+      if (data.error) return finish(Error(data.error));
+      const { pcm, offset, frames } = data;
+      take.samples.set(pcm, offset);
+      take.frames.push(...frames);
+      take.ready = offset + pcm.length;
+      update();
+      if (!ctl.signal.aborted && take.ready === take.samples.length) finish();
+    };
+    worker.postMessage({
+      score,
+      voice,
+      shift: shift(),
+      style: $("#style").value,
+      length: take.samples.length,
+    });
+  });
+}
+async function prepare(stream) {
+  if (mixed) return;
   if (
     score.notes.some(
       (n) => n.midi && (n.midi + shift() < 30 || n.midi + shift() > 90),
@@ -269,33 +313,44 @@ async function prepare() {
   )
     throw Error("보컬의 음역을 벗어났어요. 조옮김을 조절해 주세요.");
   const ctl = (job = new AbortController());
-  mode("busy");
-  if (!take) {
-    status("합성 중 0%");
-    const voiceTake = await engine.sing(
-      score,
-      voice,
-      shift(),
-      $("#style").value,
-      ctl.signal,
-      (p) => status("합성 중 " + p + "%"),
-    );
-    ctl.signal.throwIfAborted();
-    take = voiceTake;
+  ctl.streaming = stream;
+  mode(stream ? "play" : "busy");
+  status("합성 중 0%");
+  const end = score.notes.reduce(
+    (t, n) => t + (n.beats * 60) / score.bpm,
+    lead,
+  );
+  take ??= {
+    rate: 48000,
+    samples: new Float32Array(Math.ceil((end + 0.16) * 48000)),
+    frames: [],
+    ready: 0,
+  };
+  let cursor = 0;
+  function update() {
+    if (!stream)
+      status(
+        "합성 중 " + Math.floor((100 * take.ready) / take.samples.length) + "%",
+      );
+    if (take.ready === cursor) return;
+    mixed = mix(take, bed?.(take.ready), ctl.volume, mixed, cursor, take.ready);
+    cursor = take.ready;
+    player.push(mixed, cursor);
   }
-  const style = $("#band").value;
-  if (!bed && style !== "off") {
-    status("반주 준비 중");
-    const track = await backing(score, shift(), style, take);
-    ctl.signal.throwIfAborted();
-    bed = track;
-  }
-  mixed = mix(take, bed, Number($("#volume").value));
+  ctl.remix = () => {
+    const style = $("#band").value;
+    if (!bed && style !== "off") bed = backing(score, shift(), style, take);
+    ctl.volume = Number($("#volume").value);
+    cursor = 0;
+    mixed = null;
+    update();
+  };
+  ctl.remix();
+  await render(ctl, update);
+  ctl.signal.throwIfAborted();
   job = null;
-  player.src = url = engine.speechUrl({ ...take, samples: mixed });
-  player.currentTime = Number($("#seek").value);
-  mode("idle");
-  status("노래 듣기");
+  mode(player.paused ? "idle" : "play");
+  if (player.paused) status(stream ? "일시 정지" : "노래 듣기");
 }
 async function perform(action) {
   if (!ready) {
@@ -307,7 +362,7 @@ async function perform(action) {
     movie.abort();
     return;
   }
-  if (job) {
+  if (job && !job.streaming) {
     stop();
     return;
   }
@@ -320,14 +375,26 @@ async function perform(action) {
   }
   let session;
   try {
+    if (action === "play") {
+      player.currentTime =
+        Number($("#seek").value) >= duration() ? 0 : Number($("#seek").value);
+      const resume = player.play();
+      mode("play");
+      tick();
+      if (job) await resume;
+      else {
+        await Promise.all([resume, prepare(true)]);
+      }
+      return;
+    }
     if (action === "record") {
       stop();
       session = openRecorder();
     }
-    await prepare();
+    await prepare(false);
     if (action === "wav") {
       const a = document.createElement("a");
-      a.href = url;
+      a.href = url ??= engine.speechUrl({ ...take, samples: mixed });
       a.download = score.title + "-CHIMERA.wav";
       a.click();
     } else if (action === "record") {
@@ -349,16 +416,10 @@ async function perform(action) {
       $("#movieLink").download = score.title + "-CHIMERA." + result.ext;
       $("#movieResult").hidden = false;
       $("#movieResult").scrollIntoView({ block: "nearest" });
-    } else {
-      await player.play();
-      status("노래하는 중");
-      mode("play");
-      tick();
     }
   } catch (e) {
     if (e.name === "AbortError") return;
-    job = null;
-    mode("idle");
+    stop();
     status("다시 듣기");
     warning(
       e.name === "NotAllowedError" ? "재생을 한 번 더 눌러 주세요." : e.message,
@@ -375,13 +436,17 @@ async function perform(action) {
 function remix(reset) {
   const playing = !player.paused;
   const t = Number($("#seek").value);
-  if (job) stop();
-  player.pause();
+  if (job) {
+    if (reset) bed = null;
+    job.remix();
+    player.currentTime = t;
+    return;
+  }
+  player.reset();
   cancelAnimationFrame(animation);
   if (url) URL.revokeObjectURL(url);
   url = mixed = null;
   if (reset) bed = null;
-  if (!take) return;
   mode("idle");
   display(t);
   status("노래 듣기");
@@ -401,18 +466,19 @@ $("#record").onclick = () => perform("record");
 $("#stop").onclick = stop;
 $("#seek").oninput = (e) => {
   const t = Number(e.target.value);
-  if (url) player.currentTime = t;
+  if (t >= duration() && !player.paused) return stop();
+  player.currentTime = t;
   frame(t);
 };
 $("#staff").onclick = (e) => {
   const g = e.target.closest("[data-i]");
   if (!g) return;
-  if (!player.paused || job) stop();
+  if (job && !job.streaming) stop();
   select(+g.dataset.i);
   const t = Number(g.dataset.at)
     ? lead + (Number(g.dataset.at) * 60) / score.bpm
     : 0;
-  if (url) player.currentTime = t;
+  player.currentTime = t;
   frame(t);
 };
 $("#staff").onkeydown = (e) => {

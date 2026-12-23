@@ -11,7 +11,10 @@ export function stage(canvas) {
   const view = new MouthStage(canvas);
   return (voice, take, time, dt) => {
     view.setBody(PRESETS[voice]);
-    const f = take ? playbackAt(take, time) : null;
+    const f =
+      take?.frames.length && time * take.rate <= take.ready
+        ? playbackAt(take, time)
+        : null;
     view.draw(f?.pose ?? NEUTRAL, dt, undefined, f?.telemetry ?? null);
     return f?.telemetry.t.voicing > 0.1 ? Math.round(f.telemetry.t.f0) : 0;
   };
@@ -78,8 +81,7 @@ export function makePlan(score, voice, shift, style) {
   flush();
   return tuneVowels(plan, voice);
 }
-export function sing(score, voice, shift, style, signal, progress) {
-  const plan = makePlan(score, voice, shift, style);
+export function sing(plan, voice, signal, progress) {
   return synthesize(
     plan,
     false,
@@ -88,6 +90,6 @@ export function sing(score, voice, shift, style, signal, progress) {
     singerSource(voice, "original"),
     "studio",
     undefined,
-    (partial, n) => progress(Math.floor((n * 100) / partial.samples.length)),
+    progress,
   );
 }

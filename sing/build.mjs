@@ -54,22 +54,25 @@ for (const code of [
 await rm("dist/assets", { recursive: true, force: true });
 const worker = await build({
   ...common,
-  entryPoints: ["melody-worker.js"],
+  entryPoints: ["melody-worker.js", "voice-worker.js"],
+  external: ["*.wasm?url"],
   entryNames: "[name]-[hash]",
   metafile: true,
   outdir: "dist/assets",
 });
-const melodyFile = Object.keys(worker.metafile.outputs)
-  .find((k) => k.endsWith(".js"))
-  .split("/")
-  .at(-1);
+const workerPath = (name) =>
+  Object.keys(worker.metafile.outputs)
+    .find((k) => k.includes("/" + name + "-") && k.endsWith(".js"))
+    .split("/")
+    .at(-1);
 const bundle = await build({
   ...common,
   entryNames: "[name]-[hash]",
   metafile: true,
   entryPoints: ["app.js"],
   define: {
-    __MELODY_WORKER__: JSON.stringify("/" + melodyFile),
+    __MELODY_WORKER__: JSON.stringify("/" + workerPath("melody-worker")),
+    __VOICE_WORKER__: JSON.stringify("/" + workerPath("voice-worker")),
     __MUSIC_GLYPHS__: JSON.stringify(glyphs),
   },
   outdir: "dist/assets",

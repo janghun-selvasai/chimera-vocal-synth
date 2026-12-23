@@ -60,15 +60,9 @@ export function arrangement(score, shift, style) {
   });
   return events;
 }
-function instrument(context, kind, note) {
-  const pitched = kind === "piano" || kind === "bass",
-    rate = context.sampleRate;
-  const sample = context.createBuffer(
-    1,
-    Math.round(rate * (pitched ? 3 : 0.4)),
-    rate,
-  );
-  const data = sample.getChannelData(0);
+function instrument(rate, kind, note) {
+  const pitched = kind === "piano" || kind === "bass";
+  const data = new Float32Array(Math.round(rate * (pitched ? 3 : 0.4)));
   const omega = 2 * Math.PI * 440 * 2 ** ((note - 69) / 12);
   let seed = 71,
     prev = 0;
@@ -100,37 +94,61 @@ function instrument(context, kind, note) {
       prev = v;
     }
   }
-  return sample;
+  return data;
 }
-export async function backing(score, shift, style, take) {
-  const ctx = new OfflineAudioContext(1, take.samples.length, take.rate);
+// Mix each instrument into PCM once when its onset reaches the render
+// cursor. Its release carries into future blocks without a second clock.
+export function backing(score, shift, style, take) {
+  const rate = take.rate;
+  const events = arrangement(score, shift, style).sort((a, b) => a.t - b.t);
   const bank = new Map();
-  for (const e of arrangement(score, shift, style)) {
-    const key = e.kind + e.note;
-    if (!bank.has(key)) bank.set(key, instrument(ctx, e.kind, e.note));
-    const src = ctx.createBufferSource(),
-      g = ctx.createGain();
-    src.buffer = bank.get(key);
-    src.connect(g).connect(ctx.destination);
-    g.gain.setValueAtTime(e.gain, e.t);
-    g.gain.setTargetAtTime(0, e.t + e.length, 0.034);
-    src.start(e.t);
-    src.stop(e.t + e.length + 0.2);
-  }
-  return (await ctx.startRendering()).getChannelData(0);
+  const samples = new Float32Array(take.samples.length);
+  const decay = Math.exp(-1 / (rate * 0.034));
+  let next = 0;
+  return (until) => {
+    while (next < events.length && Math.round(events[next].t * rate) < until) {
+      const e = events[next++];
+      const start = Math.round(e.t * rate),
+        release = Math.round(e.length * rate);
+      const key = e.kind + e.note;
+      if (!bank.has(key)) bank.set(key, instrument(rate, e.kind, e.note));
+      const data = bank.get(key);
+      const count = Math.min(
+        data.length,
+        samples.length - start,
+        release + Math.round(0.2 * rate),
+      );
+      let gain = e.gain;
+      for (let i = 0; i < count; i++) {
+        samples[start + i] += data[i] * gain;
+        if (i >= release) gain *= decay;
+      }
+    }
+    return samples;
+  };
 }
-export function mix(take, bed, volume) {
+// A memoryless soft knee keeps the first streamed block identical to export,
+// even when a louder peak arrives much later in the song.
+export function mix(
+  take,
+  bed,
+  volume,
+  out = null,
+  from = 0,
+  to = take.samples.length,
+) {
   if (!bed || !volume) return take.samples;
-  const out = new Float32Array(take.samples.length);
+  out ??= new Float32Array(take.samples.length);
   const amount = volume / 100;
-  let peak = 1;
-  for (let i = 0; i < out.length; i++) {
+  for (let i = from; i < to; i++) {
     const value =
       take.samples[i] +
       bed[i] * amount * Math.min(1, (out.length - 1 - i) / 2400);
-    peak = Math.max(peak, Math.abs(value) / 0.98);
-    out[i] = value;
+    const peak = Math.abs(value);
+    out[i] =
+      peak <= 0.9
+        ? value
+        : Math.sign(value) * (0.9 + 0.08 * Math.tanh((peak - 0.9) / 0.08));
   }
-  if (peak > 1) for (let i = 0; i < out.length; i++) out[i] /= peak;
   return out;
 }
