@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CHIMERA SING · 악보를 노래하는 키메라</title>
+    <meta
+      name="description"
+      content="악보 한 장으로 키메라의 노래를 만들어 보세요. 음표와 한글 가사를 고치고 성대부터 입술까지 소리가 만들어지는 과정을 관찰하세요."
+    />
+    <meta property="og:title" content="CHIMERA SING · 악보를 노래하는 키메라" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:url" content="https://sing.huny.dev/" />
+    <meta
+      property="og:description"
+      content="악보를 올리고 음색을 고르세요. 키메라가 한글 가사를 노래하는 순간을 성도 단면으로 확인해 보세요."
+    />
+    <meta property="og:image" content="https://sing.huny.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <img src="/icon.svg" alt="" width="35" /><b>CHIMERA <em>SING</em></b
+        ><span class="grow"></span
+        ><a href="https://chimera.huny.dev/" target="_blank" rel="noopener"
+          >키메라 실험실 <i data-lucide="arrow-up-right"></i></a
+        ><button id="account">
+          <i data-lucide="fingerprint"></i><span>로그인</span>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <div class="title">
+        <div>
+          <small id="origin">DEMO SCORE</small>
+          <h1 id="title">별빛 산책</h1>
+        </div>
+        <span class="grow"></span
+        ><button id="reset" hidden>예제로 돌아가기</button
+        ><button id="upload" class="primary">
+          <i data-lucide="upload"></i>악보 올리기
+        </button>
+      </div>
+      <div id="warning" role="status" hidden></div>
+      <div class="grid">
+        <section class="sheet">
+          <div class="row">
+            <h2><i data-lucide="music-2"></i>악보</h2>
+            <span id="stats"></span><span class="grow"></span
+            ><button id="lyrics"><i data-lucide="type"></i>가사 편집</button>
+          </div>
+          <div
+            id="staff"
+            tabindex="0"
+            aria-label="음표를 눌러 편집하세요"
+          ></div>
+          <div class="edit">
+            <strong id="index">01</strong
+            ><label>음높이<select id="pitch"></select></label
+            ><label
+              >길이<input
+                id="beats"
+                type="number"
+                min=".1"
+                max="32"
+                step="any" /></label
+            ><label
+              >가사<input
+                id="word"
+                maxlength="2"
+                aria-label="한글 한 음절 또는 이음줄 -" /></label
+            ><span class="grow"></span
+            ><button id="add" title="뒤에 음표 추가" aria-label="음표 추가">
+              <i data-lucide="plus"></i></button
+            ><button id="del" title="음표 삭제" aria-label="음표 삭제">
+              <i data-lucide="trash-2"></i>
+            </button>
+          </div>
+        </section>
+        <aside>
+          <section class="stage">
+            <div class="row">
+              <h2>성도 단면</h2>
+              <span class="grow"></span
+              ><span class="live" id="live">STANDBY</span>
+            </div>
+            <canvas
+              id="mouth"
+              aria-label="합성 중 혀와 입술의 움직임, 압력과 기류"
+            ></canvas>
+            <div class="row readings">
+              <span><small>가사</small><b id="syllable">별</b></span
+              ><span><small>목표 음</small><b id="target">E4</b></span
+              ><span><small>성대 F0</small><b id="hz">— Hz</b></span>
+            </div>
+          </section>
+          <section class="settings">
+            <h2><i data-lucide="sliders-horizontal"></i>보컬 설정</h2>
+            <div id="voices">
+              <button data-voice="female" aria-pressed="true">성인 여성</button
+              ><button data-voice="male" aria-pressed="false">성인 남성</button
+              ><button data-voice="child" aria-pressed="false">아동</button>
+            </div>
+            <div class="row params">
+              <label
+                >템포 · BPM<input
+                  id="bpm"
+                  type="number"
+                  min="40"
+                  max="220"
+                  value="104" /></label
+              ><label>조옮김 · 반음<select id="shift"></select></label
+              ><label
+                >창법<select id="style">
+                  <option value="natural">자연스럽게</option>
+                  <option value="plain">담백하게</option>
+                  <option value="rich">비브라토</option>
+                </select></label
+              >
+            </div>
+          </section>
+        </aside>
+        <section class="player">
+          <button id="play" class="primary" disabled aria-label="노래 재생">
+            <i data-lucide="play"></i></button
+          ><button id="stop" aria-label="처음으로">
+            <i data-lucide="skip-back"></i>
+          </button>
+          <div class="progress">
+            <div class="row">
+              <b id="status" role="status">엔진 준비 중</b
+              ><span class="grow"></span><output id="time"></output>
+            </div>
+            <input
+              id="seek"
+              type="range"
+              min="0"
+              step=".01"
+              value="0"
+              aria-label="재생 위치"
+            />
+          </div>
+          <button id="download" disabled>
+            <i data-lucide="download"></i>WAV
+          </button>
+        </section>
+      </div>
+      <footer>
+        CHIMERA SING <span>·</span> 물리 기반 음성 합성 <span>·</span> 48 kHz
+        <button id="help">사용 안내</button>
+      </footer>
+    </main>
+    <dialog>
+      <form method="dialog">
+        <button aria-label="닫기"><i data-lucide="x"></i></button>
+      </form>
+      <div id="auth">
+        <h2>패스키 로그인</h2>
+        <p>
+          기기 잠금이나 생체 인증으로 로그인하면 이미지와 PDF 악보를 분석할 수
+          있어요.
+        </p>
+        <button class="primary" id="login">패스키로 로그인</button
+        ><button id="register">처음이라면 패스키 등록</button>
+      </div>
+      <div id="profile">
+        <h2>내 패스키</h2>
+        <p id="balance"></p>
+        <p class="fine">
+          분석 전 사이트 예산에서 최대 $0.33를 확보하고, 응답 후 토큰 사용량으로
+          정산합니다. 분석 결과를 읽지 못한 경우에도 비용이 발생할 수 있습니다.
+          사용량이 불확실하면 확보한 금액을 유지합니다.
+        </p>
+        <button id="logout">로그아웃</button>
+      </div>
+      <div id="import">
+        <h2>악보 올리기</h2>
+        <p>
+          멜로디 한 줄과 한글 가사가 선명한 악보를 선택하세요. 현재 편집 내용은
+          새 악보를 불러오면 사라집니다.
+        </p>
+        <label id="drop"
+          ><i data-lucide="file-music"></i
+          ><b>파일 선택 또는 여기로 끌어오기</b>PDF · PNG · JPG · WebP ·
+          MusicXML · MIDI<input
+            type="file"
+            id="file"
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.xml,.musicxml,.mid,.midi"
+        /></label>
+        <div id="preview" hidden>
+          <img alt="분석할 악보 미리보기" /><label id="pages"
+            >페이지<select id="page"></select
+          ></label>
+        </div>
+        <p id="quota"></p>
+        <button id="analyze" class="primary" hidden>OpenAI로 분석</button>
+        <p class="fine">
+          이미지와 PDF는 분석을 누르면 선택한 한 페이지가 OpenAI에 전송됩니다.
+          전송 권한이 있는 악보만 사용하세요. MusicXML과 MIDI는 이 기기에서
+          읽습니다.
+        </p>
+      </div>
+      <div id="text">
+        <h2>가사 편집</h2>
+        <p id="count"></p>
+        <textarea
+          rows="5"
+          placeholder="한 음표에 한 글자, 이어 부를 땐 -"
+        ></textarea>
+        <p>
+          한글 한 글자가 음표 하나에 대응합니다. 앞 모음을 이어 부를 때는 - 를
+          입력하세요. 쉼표는 건너뜁니다.
+        </p>
+        <button id="apply" class="primary">가사 적용</button>
+      </div>
+      <div id="guide">
+        <h2>사용 안내</h2>
+        <p>
+          재생을 누르면 키메라가 노래를 합성합니다. 첫 합성에는 시간이 걸릴 수
+          있어요. 재생 중에는 입 모양과 성대의 기본주파수(F0)를 확인하세요.
+        </p>
+        <p>
+          음표를 눌러 음높이, 길이(4분음표 = 1), 가사를 고칠 수 있습니다. 남성은
+          기본 한 옥타브 낮춰 부릅니다. 조옮김에서 변경할 수 있습니다.
+        </p>
+        <p>
+          최대 128개 음표와 쉼표, 90초까지 지원합니다. 화면은 한 성부를 표시하며
+          마디와 기호는 간략화됩니다. 이미지 분석은 음정과 가사가 틀릴 수 있으니
+          재생 전 확인하세요.
+        </p>
+        <p>작업 내용은 새로고침하면 사라집니다. WAV로 저장해 주세요.</p>
+      </div>
+      <p role="alert" id="error"></p>
+    </dialog>
+  </body>
+</html>
