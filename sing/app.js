@@ -252,17 +252,25 @@ function tick() {
   if ($("#status").textContent !== label) status(label);
   animation = requestAnimationFrame(tick);
 }
-function lockFilm(on) {
+function lockFilm(on, offline = false) {
   for (const el of document.querySelectorAll(
     "header,#sourceBar,.title,.grid .sheet,aside,footer,#play,#download,#seek,#stop",
   ))
     el.inert = on;
   $("#record").classList.toggle("rolling", on);
   $("#record").innerHTML = on
-    ? '<i data-lucide="square"></i><span>종료</span>'
-    : '<i data-lucide="video"></i><span>녹화</span>';
-  $("#record").setAttribute("aria-label", on ? "녹화 종료" : "영상 녹화");
-  $("#live").textContent = on ? "REC" : "STANDBY";
+    ? '<i data-lucide="square"></i><span>' +
+      (offline ? "취소" : "종료") +
+      "</span>"
+    : '<i data-lucide="video"></i><span>영상</span>';
+  const label = on
+    ? offline
+      ? "영상 만들기 취소"
+      : "녹화 종료"
+    : "영상 만들기";
+  $("#record").setAttribute("aria-label", label);
+  $("#record").title = label;
+  $("#live").textContent = on ? (offline ? "EXPORT" : "REC") : "STANDBY";
   $("#live").classList.toggle("on", on);
   icons();
 }
@@ -406,8 +414,9 @@ async function perform(action) {
       a.click();
     } else if (action === "record") {
       movie = new AbortController();
-      lockFilm(true);
-      status("녹화 중");
+      movie.offline = session.offline;
+      lockFilm(true, movie.offline);
+      status("영상 준비 중");
       const result = await record(
         session,
         score,
@@ -416,6 +425,13 @@ async function perform(action) {
         voice,
         frame,
         movie.signal,
+        (p) => {
+          if (p === null) {
+            movie.offline = false;
+            lockFilm(true);
+            status("실시간 녹화 · 탭을 유지하세요");
+          } else status("영상 만드는 중 " + p + "%");
+        },
       );
       clearFilm();
       filmURL = URL.createObjectURL(result.blob);
@@ -432,7 +448,7 @@ async function perform(action) {
       e.name === "NotAllowedError" ? "재생을 한 번 더 눌러 주세요." : e.message,
     );
   } finally {
-    if (session) session.ctx.close();
+    session?.ctx?.close();
     if (session && movie) {
       movie = null;
       lockFilm(false);
@@ -554,7 +570,7 @@ document.addEventListener(
   true,
 );
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && movie) {
+  if (document.hidden && movie && !movie.offline) {
     movie.abort();
     warning("탭을 벗어나 녹화된 구간까지만 저장합니다.");
   }

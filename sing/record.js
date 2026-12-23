@@ -31,7 +31,9 @@ export async function fixWebmDuration(blob, ms) {
     type: blob.type,
   });
 }
-export function openRecorder() {
+export function openRecorder(realtime = false) {
+  if (!realtime && window.VideoEncoder && window.AudioEncoder)
+    return { offline: true };
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream)
     throw Error("이 브라우저에서는 영상 녹화를 지원하지 않습니다.");
   const type = [
@@ -44,7 +46,7 @@ export function openRecorder() {
   if (!type) throw Error("지원되는 영상 녹화 형식이 없습니다.");
   const ctx = new AudioContext({ sampleRate: 48000 });
   const started = ctx.resume();
-  return { ctx, started, type };
+  return { ctx, started, type, offline: false };
 }
 async function sheets(score) {
   const host = document.createElement("div");
@@ -84,8 +86,8 @@ export async function record(
   voice,
   frame,
   signal,
+  progress,
 ) {
-  const { ctx, type, started } = session;
   const c = document.createElement("canvas");
   c.width = 1280;
   c.height = 720;
@@ -104,9 +106,7 @@ export async function record(
   };
   const mouth = document.querySelector("#mouth");
   const rows = await sheets(score);
-  await started;
   signal.throwIfAborted();
-  if (ctx.state !== "running") throw Error("오디오 재생 권한을 확인하세요.");
   const duration = samples.length / rate;
   const voiceLabel = { male: "성인 남성", female: "성인 여성", child: "아동" }[
     voice
@@ -185,6 +185,19 @@ export async function record(
     rect(42, 666, 1194, 9, 5, "#dcd9ed");
     rect(42, 666, Math.max(1, (1194 * t) / duration), 9, 5, "#6141e9");
   }
+  if (session.offline) {
+    const { chooseFormat, exportVideo } = await import("./video.js");
+    const format = await chooseFormat(c, rate);
+    signal.throwIfAborted();
+    if (format)
+      return exportVideo(format, c, draw, samples, rate, signal, progress);
+    Object.assign(session, openRecorder(true));
+  }
+  progress(null);
+  const { ctx, type, started } = session;
+  await started;
+  signal.throwIfAborted();
+  if (ctx.state !== "running") throw Error("오디오 재생 권한을 확인하세요.");
   draw(0);
   const video = c.captureStream(24),
     dest = ctx.createMediaStreamDestination();

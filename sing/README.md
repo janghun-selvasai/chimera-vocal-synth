@@ -69,11 +69,13 @@ for tuplets, dense passages, and nonstandard durations.
 
 Web Audio renders the backing track on the same timeline as the vocal PCM,
 including the 320 ms engine lead-in. The WAV, player and recording all use
-the same mix. Video uses the Web Audio clock, a dedicated 1280 × 720 canvas
-and MediaRecorder. It prefers H.264/AAC MP4 on supported browsers and offers
-WebM where needed. Recording is local, requires a foreground tab and does not
-request access to a camera, microphone or screen. Save the result before
-reloading the page or recording another take.
+the same mix. The video exporter draws 1280 × 720 frames at 24 fps on the
+PCM timeline. WebCodecs and Mediabunny encode H.264/AAC MP4 or VP9/VP8 and
+Opus WebM locally without starting playback. Hiding a tab does not cancel
+export. A suspended browser may pause work. Devices without a usable codec
+pair fall back to foreground-only MediaRecorder capture in real time.
+Neither path requests access to a camera, microphone or screen. Save the
+result before reloading the page or creating another video.
 
 ## Local recording input
 
