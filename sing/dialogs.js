@@ -4,6 +4,7 @@ import {
 } from "@simplewebauthn/browser";
 import { readMidi, readXml, source } from "./import.js";
 import { staffHints } from "./optical.js";
+import { isRecording, mediaInput } from "./media.js";
 import { validate } from "./score.js";
 const $ = (s) => document.querySelector(s);
 const dialog = $("dialog");
@@ -22,7 +23,7 @@ async function api(path, body, headers) {
   if (!response.ok) throw Error(data.error);
   return data;
 }
-export function dialogs(current, replace) {
+export function dialogs(current, replace, stop, sing) {
   let hints = [],
     user,
     doc,
@@ -32,11 +33,20 @@ export function dialogs(current, replace) {
     loading = false;
   const error = (s) => ($("#error").textContent = s);
   function show(id) {
+    media.stopAudio();
     for (const el of dialog.querySelectorAll(":scope > div"))
       el.hidden = el.id !== id;
     error("");
     if (!dialog.open) dialog.showModal();
   }
+  const media = mediaInput({
+    show,
+    error,
+    replace,
+    stop,
+    sing,
+    locked: () => loading,
+  });
   function clear() {
     doc?.destroy();
     doc = null;
@@ -188,7 +198,13 @@ export function dialogs(current, replace) {
   document.ondragover = (e) => e.preventDefault();
   document.ondrop = (e) => {
     e.preventDefault();
-    if (!dialog.open || !$("#import").hidden) load(e.dataTransfer.files[0]);
+    const file = e.dataTransfer.files[0];
+    if (!dialog.open || !$("#import").hidden || !$("#media").hidden) {
+      if (isRecording(file)) media.choose(file);
+      else if (!$("#media").hidden && dialog.open)
+        error("음원이나 영상 파일을 선택해 주세요.");
+      else load(file);
+    }
   };
   action("#analyze", async () => {
     if (!user?.signedIn) {
@@ -234,4 +250,5 @@ export function dialogs(current, replace) {
     dialog.close();
   });
   refresh().catch(() => {});
+  return media;
 }
