@@ -1,0 +1,17 @@
+{
+  "name": "chimera-sing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "@tonejs/midi": "^2.0.28",
+    "esbuild": "^0.28.2",
+    "lucide": "^1.95.0",
+    "pdfjs-dist": "^6.5.438",
+    "prettier": "^3.10.3"
+  }
+}
