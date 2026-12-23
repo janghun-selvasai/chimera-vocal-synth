@@ -22,7 +22,7 @@ import {
   FileMusic,
   Square,
 } from "lucide";
-import { example, pitch, seconds, validate } from "./score.js";
+import { example, pitch, seconds, validate, isVocal } from "./score.js";
 import { staff } from "./staff.js";
 import { dialogs } from "./dialogs.js";
 const $ = (s) => document.querySelector(s);
@@ -111,7 +111,7 @@ function select(i) {
 }
 function pose(t = 0, dt = 0) {
   const n = score.notes[active >= 0 ? active : selected] ?? score.notes[0];
-  $("#syllable").textContent = n.lyric || "쉼";
+  $("#syllable").textContent = n.lyric || (n.midi ? "연주" : "쉼");
   $("#target").textContent = pitch(n.midi ? n.midi + shift() : 0, score.fifths);
   const hz = draw?.(voice, take, t, dt);
   $("#hz").textContent = (hz || "—") + " Hz";
@@ -308,10 +308,16 @@ async function prepare(stream) {
   if (mixed) return;
   if (
     score.notes.some(
-      (n) => n.midi && (n.midi + shift() < 30 || n.midi + shift() > 90),
+      (n) => isVocal(n) && (n.midi + shift() < 30 || n.midi + shift() > 90),
     )
   )
     throw Error("보컬의 음역을 벗어났어요. 조옮김을 조절해 주세요.");
+  const instrumental = !score.notes.some(isVocal);
+  if (
+    instrumental &&
+    ($("#band").value === "off" || !Number($("#volume").value))
+  )
+    throw Error("가사가 없는 악보입니다. 반주를 켜거나 가사를 입력해 주세요.");
   const ctl = (job = new AbortController());
   ctl.streaming = stream;
   mode(stream ? "play" : "busy");
@@ -326,6 +332,7 @@ async function prepare(stream) {
     frames: [],
     ready: 0,
   };
+  if (instrumental) take.ready = take.samples.length;
   let cursor = 0;
   function update() {
     if (!stream)
@@ -492,8 +499,10 @@ $("#pitch").onchange = (e) =>
 $("#word").onchange = (e) =>
   edit((s) => {
     const l = e.target.value.normalize("NFC");
-    if (!/^([가-힣] ?|-)$/.test(l))
-      throw Error("한글 한 음절 또는 - 를 입력하세요.");
+    if (l && !/^([가-힣] ?|-)$/.test(l))
+      throw Error(
+        "한글 한 음절이나 - 를 입력하세요. 비우면 반주로 연주합니다.",
+      );
     s.notes[selected].lyric = l;
   });
 $("#beats").onchange = (e) =>
@@ -505,7 +514,7 @@ $("#add").onclick = () =>
       s.notes.splice(selected + 1, 0, {
         midi: s.notes[selected].midi || 60,
         beats: 1,
-        lyric: "라",
+        lyric: "",
       }),
     selected + 1,
   );

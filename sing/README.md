@@ -47,7 +47,10 @@ Review the rates, model snapshot, hold and tests together before changing models
 
 Image transcription is approximate. Check lyrics, rhythm and pitch before saving.
 The editor is monophonic, up to 320 events and 180 seconds. One lyric syllable
-per attack, a hyphen for melisma, a trailing space for a word break. The server checks printed bar lengths, unfolds one repeat with alternate endings, joins same-pitch ties and subdivides short multi-syllable lyrics before synthesis. MusicXML
+per vocal attack, a hyphen for melisma, a trailing space for a word break.
+A pitched note with an empty lyric plays on piano in the accompaniment and
+breaks the vocal phrase. Use _ in the bulk editor or clear a note's lyric.
+A literal 라 remains a sung syllable. The server checks printed bar lengths, unfolds one repeat with alternate endings, joins same-pitch ties and subdivides short multi-syllable lyrics before synthesis. MusicXML
 uses the first part and voice. MIDI takes the first non-drum track, prioritizing
 higher simultaneous notes. Playback uses a single tempo. Staff symbols are
 simplified, especially for rests and tuplets. No account-based score storage.

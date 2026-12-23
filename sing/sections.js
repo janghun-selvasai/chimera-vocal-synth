@@ -1,3 +1,4 @@
+import { isVocal } from "./score.js";
 // Keep within the WASM engine's gesture capacity. Prefer a breath between
 // phrases; keep melismas with their syllables. Round only absolute positions.
 export function* sections(score, length) {
@@ -11,13 +12,22 @@ export function* sections(score, length) {
       let breath = 0,
         onset = 0;
       for (let i = from; i < from + 180; i++) {
-        if (notes[i].midi && notes[i].lyric !== "-") {
-          if (onset && !notes[i - 1].midi) breath = i;
+        if (isVocal(notes[i]) && notes[i].lyric !== "-") {
+          if (onset && !isVocal(notes[i - 1])) breath = i;
           onset = i + 1;
         }
       }
       const cut = breath > from + 80 ? breath : onset - 1;
-      if (cut > from && notes.slice(from, cut).some((n) => n.midi)) to = cut;
+      if (cut > from && notes.slice(from, cut).some(isVocal)) to = cut;
+      else {
+        // Long instrumental passages consume no gesture slots. Cut at
+        // the second attack so both sides contain a singable syllable.
+        const first = notes.findIndex((n, i) => i >= from && isVocal(n));
+        const next = notes.findIndex(
+          (n, i) => i > first && isVocal(n) && n.lyric !== "-",
+        );
+        if (next > from) to = next;
+      }
     }
     const part = notes.slice(from, to);
     for (const n of part) beats += n.beats;

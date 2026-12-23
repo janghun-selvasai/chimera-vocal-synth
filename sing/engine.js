@@ -1,3 +1,4 @@
+import { isVocal } from "./score.js";
 import { call } from "../src/wasm/chimera.ts";
 import { planSong, NEUTRAL } from "../src/wasm/engine.ts";
 import { PRESETS } from "../src/ui/body.ts";
@@ -72,7 +73,7 @@ export function makePlan(score, voice, shift, style) {
     phrase.length = 0;
   }
   for (const n of score.notes) {
-    if (n.midi) phrase.push(n);
+    if (isVocal(n)) phrase.push(n);
     else {
       flush();
       plan.end += (n.beats * 60) / score.bpm;

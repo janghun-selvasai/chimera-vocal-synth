@@ -1,3 +1,4 @@
+import { isVocal } from "./score.js";
 import { splitBars, harmonize, mod } from "./music.js";
 
 // The voice planner places the first vowel .32s into the PCM buffer.
@@ -10,6 +11,19 @@ export function arrangement(score, shift, style) {
   const beat = 60 / score.bpm,
     groove = style === "groove",
     events = [];
+  // Play the printed instrumental line once per original note, even across barlines.
+  let at = 0;
+  for (const n of score.notes) {
+    if (n.midi && !isVocal(n))
+      events.push({
+        kind: "piano",
+        note: n.midi + shift,
+        t: lead + at * beat,
+        length: n.beats * beat,
+        gain: 0.34,
+      });
+    at += n.beats;
+  }
   bars.forEach((bar, i) => {
     const chord = harmonies[i],
       pc = mod(chord.root + shift);

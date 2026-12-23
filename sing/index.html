@@ -94,7 +94,9 @@
               >가사<input
                 id="word"
                 maxlength="2"
-                aria-label="한글 한 음절 또는 이음줄 -" /></label
+                placeholder="연주"
+                title="비우면 반주로 연주합니다"
+                aria-label="한글 한 음절, 이음줄 - 또는 빈칸으로 연주" /></label
             ><span class="grow"></span
             ><button id="add" title="뒤에 음표 추가" aria-label="음표 추가">
               <i data-lucide="plus"></i></button
@@ -249,8 +251,9 @@
           placeholder="한 음표에 한 글자, 이어 부를 땐 -"
         ></textarea>
         <p>
-          한글 한 글자가 음표 하나에 대응합니다. 앞 모음을 이어 부를 때는 - 를
-          입력하세요. 쉼표는 건너뜁니다.
+          음표 하나에 한 글자씩 적으세요. 앞 모음을 이어 부를 때는 <b>-</b>를,
+          가사 없이 반주로만 연주할 때는 <b>_</b>를 입력하세요. 쉼표는
+          건너뜁니다.
         </p>
         <button id="apply" class="primary">가사 적용</button>
       </div>

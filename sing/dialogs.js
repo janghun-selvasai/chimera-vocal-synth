@@ -251,7 +251,7 @@ export function dialogs(current, replace, stop, sing) {
   $("#lyrics").onclick = () => {
     const notes = current().notes.filter((n) => n.midi);
     $("#count").textContent = notes.length + "개 음표에 맞춰 입력하세요.";
-    $("textarea").value = notes.map((n) => n.lyric).join("");
+    $("textarea").value = notes.map((n) => n.lyric || "_").join("");
     show("text");
   };
   action("#apply", () => {
@@ -261,16 +261,16 @@ export function dialogs(current, replace, stop, sing) {
       .value.normalize("NFC")
       .trim()
       .replace(/\s+/g, " ");
-    const words = raw.match(/[가-힣] ?|-/g) || [];
-    if (/[^가-힣 -]/.test(raw) || words.length !== notes.length)
+    const words = raw.match(/[가-힣] ?|[-_]/g) || [];
+    if (/[^가-힣 _-]/.test(raw) || words.length !== notes.length)
       throw Error(
-        "한글 또는 - 가 " +
+        "한글, - 또는 _ 가 모두 " +
           notes.length +
           "개 필요해요. 현재 " +
           words.length +
           "개입니다.",
       );
-    notes.forEach((n, i) => (n.lyric = words[i]));
+    notes.forEach((n, i) => (n.lyric = words[i] === "_" ? "" : words[i]));
     replace(validate(s));
     dialog.close();
   });

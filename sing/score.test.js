@@ -37,8 +37,8 @@ test("rests cannot start a melisma, score limits and lyrics are enforced", () =>
   s.notes[0].lyric = "-";
   s.notes[1].lyric = "<img>";
   validate(s);
-  assert.equal(s.notes[0].lyric, "라");
-  assert.equal(s.notes[1].lyric, "라");
+  assert.equal(s.notes[0].lyric, "");
+  assert.equal(s.notes[1].lyric, "");
   assert.throws(() => validate({ ...s, notes: Array(321).fill(s.notes[0]) }));
   assert.throws(() => validate({ ...s, meter: "4/4 <" }));
   assert.throws(() =>

@@ -50,7 +50,7 @@ export async function readMidi(file) {
     score.notes.push({
       midi: n.midi,
       beats: n.durationTicks / ppq,
-      lyric: "라",
+      lyric: "",
     });
     now = n.ticks + n.durationTicks;
   }
@@ -90,7 +90,7 @@ export async function readXml(file) {
     ? get(part, "time beats") + "/" + get(part, "time beat-type")
     : score.meter;
   score.warning =
-    "첫 파트의 첫 성부를 한 번 읽었어요. 반복과 박자 변화는 생략하며 빈 가사는 ‘라’로 부릅니다.";
+    "첫 파트의 첫 성부를 한 번 읽었어요. 반복과 박자 변화는 생략하며 가사가 없는 음은 반주로 연주합니다.";
   let divisions = 1,
     voice;
   for (const el of part.querySelectorAll("divisions,note")) {
@@ -114,8 +114,8 @@ export async function readXml(file) {
       continue;
     }
     let lyric =
-      get(el, "lyric text") || (el.querySelector("lyric extend") ? "-" : "라");
-    if (/^(single|end)$/.test(get(el, "syllabic")) && lyric !== "-")
+      get(el, "lyric text") || (el.querySelector("lyric extend") ? "-" : "");
+    if (lyric && /^(single|end)$/.test(get(el, "syllabic")) && lyric !== "-")
       lyric += " ";
     score.notes.push({ midi, beats, lyric });
   }

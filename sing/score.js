@@ -1,4 +1,6 @@
 import { spelling, widthOf, chord, splitBars } from "./music.js";
+// A pitch without a lyric belongs to the instruments, not the vocal line.
+export const isVocal = (n) => Boolean(n.midi && n.lyric);
 export const seconds = (score) =>
   (score.notes.reduce((t, n) => t + n.beats, 0) * 60) / score.bpm;
 export function validate(score) {
@@ -29,11 +31,13 @@ export function validate(score) {
       n.beats > 32
     )
       throw Error("음역(C2~E6) 또는 음 길이를 확인해 주세요.");
-    if (!n.midi) n.lyric = "";
-    else if (n.lyric === "-" && !held) n.lyric = "라";
-    else if (typeof n.lyric !== "string" || !/^([가-힣] ?|-)$/.test(n.lyric))
-      n.lyric = "라";
-    held = !!n.midi;
+    if (
+      !n.midi ||
+      typeof n.lyric !== "string" ||
+      !(/^[가-힣] ?$/.test(n.lyric) || (held && n.lyric === "-"))
+    )
+      n.lyric = "";
+    held = isVocal(n);
   }
   return {
     ...(multi ? { pageCount: score.pageCount } : {}),
