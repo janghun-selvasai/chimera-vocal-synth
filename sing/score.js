@@ -1,4 +1,4 @@
-import { spelling, widthOf, chord } from "./music.js";
+import { spelling, widthOf, chord, splitBars } from "./music.js";
 export const seconds = (score) =>
   (score.notes.reduce((t, n) => t + n.beats, 0) * 60) / score.bpm;
 export function validate(score) {
@@ -8,7 +8,12 @@ export function validate(score) {
     !score.notes.some((n) => n?.midi)
   )
     throw Error("멜로디를 찾지 못했어요. 음표가 선명한 악보를 선택해 주세요.");
-  if (score.notes.length > 320 || seconds(score) > 180)
+  const multi = score.pageCount > 1;
+  if (multi && (score.notes.length > 960 || seconds(score) > 360))
+    throw Error(
+      "이어 붙인 곡은 음표와 쉼표 960개, 6분까지 지원해요. 페이지를 줄이거나 템포를 높여 주세요.",
+    );
+  if (!multi && (score.notes.length > 320 || seconds(score) > 180))
     throw Error("한 번에 320개 음표와 쉼표, 180초 이내로 나눠 주세요.");
   if (!Number.isInteger(score.bpm) || score.bpm < 40 || score.bpm > 220)
     throw Error("템포는 40~220 BPM으로 설정해 주세요.");
@@ -31,6 +36,7 @@ export function validate(score) {
     held = !!n.midi;
   }
   return {
+    ...(multi ? { pageCount: score.pageCount } : {}),
     title: String(score.title || "새 악보").slice(0, 70),
     bpm: score.bpm,
     meter: score.meter,
@@ -48,6 +54,46 @@ export function validate(score) {
     warning: String(score.warning || "").slice(0, 250),
     notes: score.notes,
   };
+}
+export function joinPages(pages) {
+  const first = pages[0];
+  if (pages.length === 1) return structuredClone(first);
+  const warnings = new Set();
+  if (
+    pages.some(
+      (p) =>
+        p.bpm !== first.bpm ||
+        p.meter !== first.meter ||
+        p.fifths !== first.fifths,
+    )
+  )
+    warnings.add("페이지별 설정이 달라 첫 장의 빠르기·박자·조표로 표시합니다.");
+  const notes = [],
+    changes = new Map();
+  let beat = 0;
+  for (const p of pages) {
+    if (p.warning) warnings.add(p.warning);
+    // Use absolute beats so sustained notes and partial bars retain their chords.
+    for (const bar of splitBars(p)) {
+      const name = p.chords?.[bar.index];
+      if (name) changes.set(Math.round((beat + bar.start) * 1e6), name);
+    }
+    for (const n of p.notes) {
+      notes.push({ ...n });
+      beat += n.beats;
+    }
+  }
+  const score = validate({
+    ...first,
+    notes,
+    chords: [],
+    pageCount: pages.length,
+    warning: [...warnings].join(" "),
+  });
+  score.chords = splitBars(score).map(
+    (bar) => changes.get(Math.round(bar.start * 1e6)) || "",
+  );
+  return score;
 }
 export const pitch = (m, fifths = 0) => (m ? spelling(m, fifths).name : "쉼표");
 export function example() {

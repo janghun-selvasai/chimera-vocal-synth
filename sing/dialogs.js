@@ -2,8 +2,7 @@ import {
   startAuthentication,
   startRegistration,
 } from "@simplewebauthn/browser";
-import { readMidi, readXml, source } from "./import.js";
-import { staffHints } from "./optical.js";
+import { PageQueue } from "./pages.js";
 import { isRecording, mediaInput } from "./media.js";
 import { validate } from "./score.js";
 const $ = (s) => document.querySelector(s);
@@ -24,11 +23,10 @@ async function api(path, body, headers) {
   return data;
 }
 export function dialogs(current, replace, stop, sing) {
-  let hints = [],
-    user,
-    doc,
-    image,
-    preview,
+  const queue = new PageQueue(),
+    files = [];
+  let user,
+    reading = false,
     returnToFile = false,
     loading = false;
   const error = (s) => ($("#error").textContent = s);
@@ -47,19 +45,66 @@ export function dialogs(current, replace, stop, sing) {
     sing,
     locked: () => loading,
   });
-  function clear() {
-    doc?.destroy();
-    doc = null;
-    image = null;
-    if (preview) URL.revokeObjectURL(preview);
-    $("#preview").hidden = $("#analyze").hidden = true;
-    $("#file").value = "";
+  function controls() {
+    const pending = queue.pending;
+    const busy = reading || loading;
+    $("#preview").hidden = queue.pages.length === 0;
+    $("#pageCount").textContent =
+      queue.pages.length +
+      "장" +
+      (reading
+        ? " · 불러오는 중…"
+        : pending
+          ? " · 분석 대기 " + pending + "장"
+          : " · 준비 완료");
+    $("#file").disabled = loading;
+    for (const b of $("#pages").querySelectorAll("button")) b.disabled = busy;
+    $("#analyze").hidden = !queue.pages.length;
+    $("#analyze").disabled = busy || !!(pending && user?.exhausted);
+    if (!loading)
+      $("#analyze").textContent = pending ? "악보 분석하기" : "악보 적용하기";
+    $("#quota").hidden = !pending;
   }
-  dialog.onclose = () => {
-    if (!loading) clear();
-  };
+  function render() {
+    $("#pages").replaceChildren(
+      ...queue.pages.map((page, i) => {
+        const item = document.createElement("li");
+        const label = document.createElement("span");
+        label.textContent = i + 1 + " · " + page.name;
+        label.title = page.name;
+        const close = document.createElement("button");
+        close.type = "button";
+        close.setAttribute("aria-label", i + 1 + "번째 악보 삭제");
+        close.textContent = "×";
+        close.onclick = () => {
+          queue.remove(i);
+          error("");
+          render();
+          (
+            $("#pages").querySelectorAll("button")[
+              Math.min(i, queue.pages.length - 1)
+            ] || $("#file")
+          ).focus();
+        };
+        if (page.preview) {
+          const img = document.createElement("img");
+          img.alt = page.name;
+          img.src = page.preview;
+          item.append(img);
+        } else {
+          const badge = document.createElement("b");
+          badge.textContent = page.format;
+          item.append(badge);
+        }
+        if (page.score) item.classList.add("done");
+        item.append(label, close);
+        return item;
+      }),
+    );
+    controls();
+  }
   dialog.oncancel = (e) => {
-    if (loading) e.preventDefault();
+    if (loading || reading) e.preventDefault();
   };
   async function refresh() {
     user = await api("me");
@@ -72,13 +117,13 @@ export function dialogs(current, replace, stop, sing) {
         : "PDF와 이미지 분석에는 패스키 로그인이 필요합니다.";
     $("#balance").textContent = info || "패스키로 로그인되어 있습니다.";
     $("#quota").textContent = info;
-    $("#analyze").textContent = "악보 분석하기";
-    $("#analyze").disabled = exhausted;
+    controls();
   }
   function action(id, fn) {
     $(id).onclick = async () => {
-      if (loading) return;
+      if (loading || reading) return;
       loading = true;
+      controls();
       error("");
       const btn = $(id),
         label = btn.textContent;
@@ -102,7 +147,7 @@ export function dialogs(current, replace, stop, sing) {
           btn.textContent = label;
           await refresh().catch(() => {});
         }
-        if (!dialog.open) clear();
+        controls();
       }
     };
   }
@@ -111,8 +156,8 @@ export function dialogs(current, replace, stop, sing) {
     show(user?.signedIn ? "profile" : "auth");
   };
   $("#upload").onclick = () => {
-    clear();
     show("import");
+    render();
     refresh().catch(() => error("서버에 연결하지 못했습니다."));
   };
   $("#help").onclick = () => show("guide");
@@ -138,89 +183,69 @@ export function dialogs(current, replace, stop, sing) {
     await refresh();
     dialog.close();
   });
-  async function render() {
-    const canvas = document.createElement("canvas");
-    $("#preview").hidden = $("#analyze").hidden = true;
-    await doc.draw(+$("#page").value, canvas.getContext("2d"));
-    hints = staffHints(canvas.getContext("2d"));
-    image = await new Promise((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", 0.93),
-    );
-    if (!image || image.size > 4000000)
-      throw Error("더 작은 이미지를 선택해 주세요.");
-    if (preview) URL.revokeObjectURL(preview);
-    $("#preview img").src = preview = URL.createObjectURL(image);
-    $("#preview").hidden = $("#analyze").hidden = false;
-  }
-  async function load(file) {
-    if (loading || !file) return;
+  async function append(batch) {
+    if (loading || !batch.length) return;
+    files.push(...batch);
+    if (reading) return;
     show("import");
-    clear();
-    loading = true;
-    $("form button").disabled = $("#file").disabled = true;
+    reading = $("form button").disabled = true;
+    controls();
+    const errors = [];
     try {
-      if (file.size > 16 * 1024 * 1024)
-        throw Error("16 MB 이하의 파일을 선택해 주세요.");
-      if (/\.(musicxml|xml|mid|midi)$/i.test(file.name)) {
-        const midi = /\.midi?$/i.test(file.name);
-        replace(
-          await (midi ? readMidi : readXml)(file),
-          midi ? "MIDI" : "MUSICXML",
-        );
-        dialog.close();
-        return;
+      while (files.length) {
+        const file = files.shift();
+        try {
+          await queue.add(file, render);
+        } catch (e) {
+          errors.push(file.name + " · " + e.message);
+        }
       }
-      doc = await source(file);
-      $("#page").replaceChildren();
-      for (let i = 1; i <= Math.min(1000, doc.pages); i++)
-        $("#page").add(new Option(i + " / " + doc.pages, i));
-      $("#pages").hidden = doc.pages === 1;
-      await render();
-    } catch (e) {
-      error(e.message);
     } finally {
-      loading = false;
-      $("form button").disabled = $("#file").disabled = false;
+      reading = $("form button").disabled = false;
+      controls();
+      $("#pages").scrollTop = $("#pages").scrollHeight;
+      error(errors.join(" "));
     }
   }
-  $("#page").onchange = async () => {
-    if (loading) return;
-    loading = $("#page").disabled = true;
-    try {
-      await render();
-    } catch (e) {
-      error(e.message);
-    } finally {
-      loading = $("#page").disabled = false;
-    }
+  $("#file").onchange = (e) => {
+    const files = Array.from(e.target.files);
+    e.target.value = "";
+    append(files);
   };
-  $("#file").onchange = (e) => load(e.target.files[0]);
   document.ondragover = (e) => e.preventDefault();
   document.ondrop = (e) => {
     e.preventDefault();
-    const file = e.dataTransfer.files[0];
+    if (loading) return;
+    const batch = Array.from(e.dataTransfer.files);
+    if (!batch.length) return;
     if (!dialog.open || !$("#import").hidden || !$("#media").hidden) {
-      if (isRecording(file)) media.choose(file);
+      if (isRecording(batch[0]) && !reading) media.choose(batch[0]);
       else if (!$("#media").hidden && dialog.open)
         error("음원이나 영상 파일을 선택해 주세요.");
-      else load(file);
+      else append(batch);
     }
   };
   action("#analyze", async () => {
-    if (!user?.signedIn) {
+    if (queue.pending && !user?.signedIn) {
       returnToFile = true;
       show("auth");
       return;
     }
-    $("#file").disabled = $("#page").disabled = true;
     try {
-      const score = validate(
-        await api("analyze", image, { "X-Staff": JSON.stringify(hints) }),
+      const score = await queue.analyze(api, (i) => {
+        render();
+        $("#analyze").textContent =
+          i + 1 + " / " + queue.pages.length + "장 분석 중…";
+      });
+      replace(
+        score,
+        queue.pages.length === 1
+          ? queue.pages[0].format?.toUpperCase() || "MY SCORE"
+          : queue.pages.length + " PAGES",
       );
-      replace(score, "MY SCORE");
       dialog.close();
     } finally {
-      $("#file").disabled = $("#page").disabled = false;
+      render();
     }
   });
   $("#lyrics").onclick = () => {
@@ -250,5 +275,11 @@ export function dialogs(current, replace, stop, sing) {
     dialog.close();
   });
   refresh().catch(() => {});
-  return media;
+  return {
+    ...media,
+    clearPages: () => {
+      queue.clear();
+      render();
+    },
+  };
 }

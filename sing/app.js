@@ -524,7 +524,10 @@ $("#voices").onclick = (e) => {
   invalidate();
   warning(score.warning);
 };
-$("#reset").onclick = () => replace(example(), "DEMO SCORE");
+$("#reset").onclick = () => {
+  media.clearPages();
+  replace(example(), "DEMO SCORE");
+};
 const media = dialogs(
   () => score,
   replace,

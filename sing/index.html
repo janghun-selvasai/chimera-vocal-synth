@@ -6,7 +6,7 @@
     <title>CHIMERA SING · 악보를 노래하는 키메라</title>
     <meta
       name="description"
-      content="악보 한 장으로 키메라의 노래를 만들어 보세요. 음표와 한글 가사를 고치고 성대부터 입술까지 소리가 만들어지는 과정을 관찰하세요."
+      content="악보로 키메라의 노래를 만들어 보세요. 음표와 한글 가사를 고치고 성대부터 입술까지 소리가 만들어지는 과정을 관찰하세요."
     />
     <meta property="og:title" content="CHIMERA SING · 악보를 노래하는 키메라" />
     <meta property="og:type" content="website" />
@@ -215,8 +215,8 @@
       <div id="import">
         <h2>악보 올리기</h2>
         <p>
-          멜로디 한 줄과 한글 가사가 선명한 악보를 선택하세요. 현재 편집 내용은
-          새 악보를 불러오면 사라집니다.
+          부를 순서대로 악보를 추가하세요. 여러 번 끌어와도 뒤에 이어집니다.
+          적용하면 현재 편집 내용이 바뀝니다.
         </p>
         <label id="drop"
           ><i data-lucide="file-music"></i
@@ -224,19 +224,19 @@
           MusicXML · MIDI<input
             type="file"
             id="file"
+            multiple
             accept=".pdf,.png,.jpg,.jpeg,.webp,.xml,.musicxml,.mid,.midi"
         /></label>
         <div id="preview" hidden>
-          <img alt="분석할 악보 미리보기" /><label id="pages"
-            >페이지<select id="page"></select
-          ></label>
+          <p id="pageCount" aria-live="polite"></p>
+          <ol id="pages" aria-label="추가한 악보"></ol>
         </div>
         <p id="quota"></p>
         <button id="analyze" class="primary" hidden>악보 분석하기</button>
         <p class="fine">
-          첫 줄 가사를 읽고 도돌이표를 한 번 반복합니다. 분석을 누르면 선택한 한
-          페이지가 OpenAI에 전송됩니다. 전송 권한이 있는 악보만 사용하세요.
-          MusicXML과 MIDI는 이 기기에서 읽습니다.
+          PDF는 페이지별로 추가됩니다. 분석할 때 대기 중인 이미지만 OpenAI에
+          전송합니다. 전송 권한이 있는 악보만 사용하세요. MusicXML과 MIDI는 이
+          기기에서 읽습니다.
         </p>
       </div>
       <div id="text">
@@ -344,15 +344,18 @@
           박자가 맞지 않으면 템포를 직접 지정하고 다시 맞춰 보세요.
         </p>
         <p>
-          재생을 누르면 키메라가 노래를 합성합니다. 첫 합성에는 시간이 걸릴 수
-          있어요. 재생 중에는 입 모양과 성대의 기본주파수(F0)를 확인하세요.
+          첫 소절이 준비되면 재생하면서 다음 부분을 합성합니다. WAV 저장과 영상
+          녹화는 전체 합성이 끝나면 사용할 수 있어요. 재생 중에는 입 모양과
+          성대의 기본주파수(F0)를 확인하세요.
         </p>
         <p>
           음표를 눌러 음높이, 길이(4분음표 = 1), 가사를 고칠 수 있습니다. 남성은
           기본 한 옥타브 낮춰 부릅니다. 조옮김에서 변경할 수 있습니다.
         </p>
         <p>
-          최대 320개 음표와 쉼표, 180초까지 지원합니다. 화면은 한 성부를
+          한 장은 음표와 쉼표 320개, 3분까지 지원합니다. 여러 장은 최대 20장,
+          960개, 6분까지 이어 부릅니다. 첫 장의 박자·조표·빠르기를 사용합니다.
+          페이지를 넘기는 도돌이표와 붙임줄은 확인해 주세요. 화면은 한 성부를
           표시하며 마디와 기호는 간략화됩니다. 이미지 분석은 음정과 가사가 틀릴
           수 있으니 재생 전 확인하세요.
         </p>
