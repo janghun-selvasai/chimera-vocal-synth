@@ -173,14 +173,7 @@ function decodePage(text, paths) {
       const symbols = chords.filter(
         (t) => t.x > left - 1.5 * u && t.x < right - 1.5 * u,
       );
-      const root = symbols.find((t) => /^[A-G]$/.test(t.s));
-      bar.chord = root
-        ? symbols
-            .filter((t) => t.x >= root.x && t.x - root.x < 8 * u)
-            .map((t) => t.s)
-            .join("")
-            .replace("α", "b")
-        : "";
+      const attacks = [];
       const accidentals = new Map();
       function pitchAt(x, y) {
         const pos = Math.round(step(y));
@@ -281,6 +274,10 @@ function decodePage(text, paths) {
           if (pitch === null || pitch - (lower ? 12 : 0) < 36) return null;
           extra.push(pitch - (lower ? 12 : 0));
         }
+        attacks.push({
+          x,
+          offset: bar.events.reduce((sum, n) => sum + n.ticks, 0) / 12,
+        });
         bar.events.push({
           midi: lower ? midi - 12 : midi,
           ticks,
@@ -302,6 +299,24 @@ function decodePage(text, paths) {
         bar.events.reduce((sum, n) => sum + n.ticks, 0) !== 48
       )
         return null;
+      // Chord glyphs are centred over the attack. Measure their centre
+      // before snapping to a beat, counting a vertical stack only once.
+      bar.chord = "";
+      for (const [i, root] of symbols.entries()) {
+        if (!/^[A-G]$/.test(root.s)) continue;
+        const group = [root];
+        for (const t of symbols.slice(i + 1)) {
+          if (/^[A-G]$/.test(t.s) || t.x - root.x >= 8 * u) break;
+          group.push(t);
+        }
+        const name = group
+          .map((t) => t.s)
+          .join("")
+          .replace("α", "b");
+        const { offset } = nearest(attacks, (root.x + group.at(-1).x) / 2);
+        if (!offset) bar.chord = name;
+        else (bar.changes ??= []).push({ offset, name });
+      }
       bars.push(bar);
       left = right;
     }

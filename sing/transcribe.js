@@ -125,6 +125,7 @@ export function unfold(raw, pageCount = 1) {
         ? bars[0].events.reduce((sum, n) => sum + n.ticks, 0) / 12
         : 0,
     chords: order.map((b) => b.chord || ""),
+    changes: order.map((b) => b.changes || []),
     notes,
     warning: warnings.filter(Boolean).join(" "),
   });

@@ -3,11 +3,16 @@ import assert from "node:assert/strict";
 import { readVector, vectorScore } from "./vector.js";
 import { PageQueue } from "./pages.js";
 import { arrangement } from "./accompaniment.js";
-import { seconds } from "./score.js";
+import { seconds, joinPages } from "./score.js";
 
 // One artificial held note, with the clef origin on G4 and a two-unit step.
 // This tests PDF.js operator geometry without embedding a user's PDF.
-function fixture({ head = "ϖ", octave = false, omitLine = false } = {}) {
+function fixture({
+  changes = false,
+  head = "ϖ",
+  octave = false,
+  omitLine = false,
+} = {}) {
   const OPS = {
     beginText: 1,
     setFont: 2,
@@ -39,6 +44,13 @@ function fixture({ head = "ϖ", octave = false, omitLine = false } = {}) {
   if (octave) {
     glyph("◊", 45, 86);
     line(55, 89, 158, 89);
+  }
+  if (changes) {
+    glyph("E", 74, 128, 9);
+    glyph("α", 79, 128, 9);
+    glyph("m", 82, 128, 9);
+    glyph("B", 120, 128, 9);
+    glyph("˙", 120, 110);
   }
   glyph(head, 80, 108);
   glyph("아", 80, 74, 9);
@@ -108,5 +120,31 @@ test("tied instrumental lead does not move a lower chord attack or add filler", 
   assert.ok(
     Math.abs(events.find((e) => e.note === 58).t - (0.32 + (4 * 60) / 90)) <
       1e-6,
+  );
+});
+test("printed harmony continues under lyrics and follows mid-bar symbols across pages", () => {
+  const page = vectorScore([fixture({ head: "˙", changes: true })]);
+  assert.deepEqual(page.chords, ["E♭m"]);
+  assert.deepEqual(page.changes, [[{ offset: 2, name: "B" }]]);
+  const both = joinPages([page, page]);
+  assert.deepEqual(both.changes, [...page.changes, ...page.changes]);
+  const only = arrangement(both, 0, "printed");
+  assert.deepEqual(arrangement(both, 0, "off"), []);
+  const all = arrangement(both, 0, "chords");
+  assert.deepEqual(
+    all.filter((n) => n.kind === "piano"),
+    only,
+  );
+  const bed = all.filter((n) => n.kind === "sustain");
+  assert.equal(bed.length, 12);
+  assert.deepEqual(
+    bed.slice(0, 3).map((n) => n.note % 12),
+    [3, 6, 10],
+  );
+  assert.ok(Math.abs(bed[3].t - bed[0].t - 120 / page.bpm) < 1e-6);
+  assert.equal(bed[3].note % 12, 11);
+  assert.deepEqual(
+    arrangement({ ...both, chords: [], changes: [] }, 0, "chords"),
+    only,
   );
 });

@@ -1,11 +1,11 @@
 import { isVocal } from "./score.js";
-import { splitBars, harmonize, mod } from "./music.js";
+import { splitBars, harmonize, mod, chord } from "./music.js";
 
 // The voice planner places the first vowel .32s into the PCM buffer.
 export const lead = 0.32;
 export function arrangement(score, shift, style) {
-  const bars = splitBars(score),
-    harmonies = harmonize(score, bars);
+  if (style === "off") return [];
+  const bars = splitBars(score);
   const [num, den] = score.meter.split("/").map(Number);
   const step = den === 8 && num % 3 === 0 ? 1.5 : 4 / den;
   const beat = 60 / score.bpm,
@@ -36,6 +36,36 @@ export function arrangement(score, shift, style) {
     at += n.beats;
   }
   if (style === "printed") return events;
+  if (style === "chords") {
+    // Realise only the symbols in the source, on their printed attacks.
+    // No inferred harmony in unsigned bars or extra hits during rests.
+    for (const bar of bars) {
+      const marks = [
+        { offset: 0, name: score.chords?.[bar.index] },
+        ...(score.changes?.[bar.index] || []),
+      ].filter((m) => m.offset < bar.used);
+      for (const [i, m] of marks.entries()) {
+        const harmony = chord(m.name);
+        if (!harmony) continue;
+        const pc = mod(harmony.root + shift);
+        const duration = (marks[i + 1]?.offset ?? bar.used) - m.offset;
+        if (duration <= 0) continue;
+        for (const interval of harmony.intervals) {
+          events.push({
+            kind: "sustain",
+            note: interval === 0 ? 36 + pc : 48 + mod(pc + interval),
+            t: lead + (bar.start + m.offset) * beat,
+            length: duration * beat,
+            gain:
+              (interval === 0 ? 0.147 : 0.106) *
+              Math.sqrt(3 / harmony.intervals.length),
+          });
+        }
+      }
+    }
+    return events;
+  }
+  const harmonies = harmonize(score, bars);
   bars.forEach((bar, i) => {
     const chord = harmonies[i],
       pc = mod(chord.root + shift);
@@ -87,8 +117,11 @@ export function arrangement(score, shift, style) {
   return events;
 }
 function instrument(rate, kind, note) {
-  const pitched = kind === "piano" || kind === "bass";
-  const data = new Float32Array(Math.round(rate * (pitched ? 3 : 0.4)));
+  const held = kind === "sustain";
+  const pitched = held || kind === "piano" || kind === "bass";
+  const data = new Float32Array(
+    Math.round(rate * (held ? 8 : pitched ? 3 : 0.4)),
+  );
   const omega = 2 * Math.PI * 440 * 2 ** ((note - 69) / 12);
   let seed = 71,
     prev = 0;
@@ -97,14 +130,17 @@ function instrument(rate, kind, note) {
       a = t * omega;
     if (pitched) {
       const mid = kind === "piano";
-      const attack = 1 - Math.exp(-t * 380);
+      const attack = 1 - Math.exp(-t * (held ? 75 : 380));
       const body = 0.64 * Math.sin(a) + 0.14 * Math.sin(a * 1.0019);
       const edge =
         (0.21 * Math.sin(a * 2.001) +
           0.09 * Math.sin(a * 3.004) +
           0.044 * Math.sin(a * 4.009)) *
         Math.exp(-t * 5);
-      data[i] = attack * (body + edge) * Math.exp(-t * (mid ? 2.3 : 1.44));
+      data[i] =
+        attack *
+        (body + edge) *
+        Math.exp(-t * (held ? 0.74 : mid ? 2.3 : 1.44));
     } else if (kind === "kick")
       data[i] =
         Math.sin(2 * Math.PI * (52 * t + 2.7 * (1 - Math.exp(-t * 39)))) *

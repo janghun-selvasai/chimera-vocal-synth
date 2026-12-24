@@ -263,6 +263,22 @@ export function staff(score, small = false) {
       content +=
         text(x0 + 9, 22, b.index + 1, 11, "#818396") +
         text(x0 + 42, 23, chords[b.index].name, 16, "#6654aa");
+      for (const change of score.changes?.[b.index] || []) {
+        const hit = events.find(
+          (e) =>
+            e.offset <= change.offset && change.offset < e.offset + e.beats,
+        );
+        if (hit)
+          content += text(
+            hit.a +
+              ((hit.z - hit.a) * (change.offset - hit.offset)) / hit.beats +
+              6,
+            23,
+            change.name,
+            16,
+            "#6654aa",
+          );
+      }
       if (!j) content += line(x0, 50, x0, 90, 1, "#9391a5");
       content += line(x1, 50, x1, 90, 1.3);
       if (b.index === bars.length - 1)

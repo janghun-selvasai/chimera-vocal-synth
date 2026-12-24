@@ -51,6 +51,21 @@ export function validate(score) {
     chords: Array.isArray(score.chords)
       ? score.chords.map((s) => chord(s)?.name || "")
       : [],
+    changes: Array.isArray(score.changes)
+      ? score.changes.map((list) =>
+          Array.isArray(list)
+            ? list.flatMap(({ offset, name }) => {
+                const symbol = chord(name);
+                return symbol &&
+                  Number.isFinite(offset) &&
+                  offset > 0 &&
+                  offset < widthOf(score.meter)
+                  ? [{ offset, name: symbol.name }]
+                  : [];
+              })
+            : [],
+        )
+      : [],
     pickup:
       score.pickup >= 0.1 && score.pickup < widthOf(score.meter)
         ? Number(score.pickup)
@@ -81,6 +96,9 @@ export function joinPages(pages) {
     for (const bar of splitBars(p)) {
       const name = p.chords?.[bar.index];
       if (name) changes.set(Math.round((beat + bar.start) * 1e6), name);
+      for (const c of p.changes?.[bar.index] || [])
+        if (c.offset < bar.used)
+          changes.set(Math.round((beat + bar.start + c.offset) * 1e6), c.name);
     }
     for (const n of p.notes) {
       notes.push({ ...n });
@@ -94,7 +112,16 @@ export function joinPages(pages) {
     pageCount: pages.length,
     warning: [...warnings].join(" "),
   });
-  score.chords = splitBars(score).map(
+  const bars = splitBars(score);
+  score.changes = bars.map(() => []);
+  let index = 0;
+  for (const [at, name] of changes) {
+    while (bars[index + 1] && Math.round(bars[index + 1].start * 1e6) <= at)
+      index++;
+    const offset = (at - Math.round(bars[index].start * 1e6)) / 1e6;
+    if (offset > 0) score.changes[index].push({ offset, name });
+  }
+  score.chords = bars.map(
     (bar) => changes.get(Math.round(bar.start * 1e6)) || "",
   );
   return score;

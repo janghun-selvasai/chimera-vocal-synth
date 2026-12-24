@@ -181,11 +181,17 @@ function invalidate() {
   if (ready) status("노래 듣기");
   pose();
 }
+let bandChosen = false;
 function replace(s, source) {
   invalidate();
   score = s;
   selected = 0;
   if (source) {
+    const printed = s.chords?.some(Boolean) || s.changes?.some((c) => c.length);
+    const band = $("#band");
+    band.querySelector('[value="chords"]').disabled = !printed;
+    if (!bandChosen) band.value = printed ? "chords" : "printed";
+    else if (!printed && band.value === "chords") band.value = "printed";
     $("#reset").hidden = source === "DEMO SCORE";
     $("#origin").textContent = source;
     $("#staff").scrollTop = 0;
@@ -476,6 +482,7 @@ $("#volume").oninput = () =>
   ($("#amount").textContent = $("#volume").value + "%");
 $("#volume").onchange = () => remix(false);
 $("#band").onchange = () => {
+  bandChosen = true;
   $("#volume").disabled = $("#band").value === "off";
   remix(true);
 };

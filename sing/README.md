@@ -3,7 +3,9 @@
 [sing.huny.dev](https://sing.huny.dev) runs independently of the speech lab.
 The client loads the same Rust WASM binary as the lab. Each run between rests
 uses Korean syllabification, planSong, tuned vowels and the studio singing
-source. The playhead, F0, pressure and flow use the generated WAV clock.
+source. Short syllables share a consonant budget. Adjacent vowels blend
+within the phrase. Before a rest the voice tapers into short early reflections
+without extending the score. The playhead, F0, pressure and flow use the generated WAV clock.
 
 ## Build and test
 
@@ -67,10 +69,13 @@ The editor stores concert MIDI and a signed fifths count. The key menu changes
 spelling only. The semitone shift affects audio, including accompaniment.
 Bar boundaries are computed in quarter beats. The display splits tied notes at
 barlines without adding syllables. It uses Bravura music symbols (OFL 1.1,
-license distributed in music-symbols.LICENSE.txt). Only the initial key and
-meter and the first supported chord symbol per measure are read. A printed
-symbol carries forward until the next change. With no chord chart the arranger
-estimates triads from melody and key. Rhythmic engraving remains approximate
+license distributed in music-symbols.LICENSE.txt). Only the initial key and meter are read.
+Vector PDF imports place chord changes at the nearest printed attack,
+including inside measures. Image analysis reads one symbol per measure.
+For imports with chord symbols, 악보 음표 + 코드 plays the printed
+instrumental notes and sustained chords even under lyrics. 악보 음표만
+keeps just the instrumental notes. 끄기 isolates the voice. The separate
+piano and band styles use a bar-level chart and can estimate missing harmony. Rhythmic engraving remains approximate
 for tuplets, dense passages, and nonstandard durations.
 
 Web Audio renders the backing track on the same timeline as the vocal PCM,
