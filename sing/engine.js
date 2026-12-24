@@ -1,3 +1,4 @@
+import { prepareArticulation, fitArticulation } from "./articulation.js";
 import { connect, releases, singable } from "./phrasing.js";
 import { isVocal } from "./score.js";
 import { call } from "../src/wasm/chimera.ts";
@@ -48,6 +49,7 @@ export function makePlan(score, voice, shift, style) {
     });
     if (i + 1 !== syllables.length)
       throw Error("가사를 더 짧게 나누어 주세요.");
+    const weights = prepareArticulation(notes, score.bpm);
     const part = planSong(notes, {
       body: PRESETS[voice],
       bpm: score.bpm,
@@ -69,6 +71,7 @@ export function makePlan(score, voice, shift, style) {
       g.t1 = v.t1 - g.rampOut;
     }
     connect(part);
+    fitArticulation(part, weights, notes);
     plan.segments.push(...part.segments);
     plan.gestures.push(...part.gestures);
     for (const n of phrase) plan.end += (n.beats * 60) / score.bpm;

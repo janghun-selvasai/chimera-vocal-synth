@@ -3,7 +3,11 @@
 [sing.huny.dev](https://sing.huny.dev) runs independently of the speech lab.
 The client loads the same Rust WASM binary as the lab. Each run between rests
 uses Korean syllabification, planSong, tuned vowels and the studio singing
-source. Short syllables share a consonant budget. Adjacent vowels blend
+source. The same planner handles both dense and sustained passages. Below
+200 ms per syllable it smoothly scales articulator speed, contact and
+voicing transitions, taking the previous coda and upcoming onset into
+account. Short runs get a small pressure contour at word boundaries.
+Held syllables do not count as repeated attacks. Adjacent vowels blend
 within the phrase. Before a rest the voice tapers into short early reflections
 without extending the score. The playhead, F0, pressure and flow use the generated WAV clock.
 
