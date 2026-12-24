@@ -1,3 +1,4 @@
+import { vectorScore } from "./vector.js";
 import { readMidi, readXml, source } from "./import.js";
 import { staffHints } from "./optical.js";
 import { validate, joinPages } from "./score.js";
@@ -6,8 +7,8 @@ const limit = 20;
 async function raster(doc, number, name) {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
-  await doc.draw(number, ctx);
-  const hints = staffHints(ctx);
+  const vector = await doc.draw(number, ctx);
+  const hints = vector ? null : staffHints(ctx);
   const image = await new Promise((resolve) =>
     canvas.toBlob(resolve, "image/jpeg", 0.93),
   );
@@ -16,15 +17,14 @@ async function raster(doc, number, name) {
     throw Error("더 작은 이미지를 선택해 주세요.");
   return {
     name: doc.pages > 1 ? name + " · " + number + "쪽" : name,
-    image,
-    hints,
+    ...(vector ? { vector } : { image, hints }),
     preview: URL.createObjectURL(image),
   };
 }
 export class PageQueue {
   pages = [];
   get pending() {
-    return this.pages.filter((p) => !p.score).length;
+    return this.pages.filter((p) => !p.score && !p.vector).length;
   }
   remove(i) {
     const [p] = this.pages.splice(i, 1);
@@ -63,7 +63,15 @@ export class PageQueue {
     // Later images should not incur analysis charges in that case.
     let merged;
     const accepted = [];
-    for (const [i, p] of this.pages.entries()) {
+    for (let i = 0; i < this.pages.length; i++) {
+      const p = this.pages[i];
+      if (p.vector) {
+        const group = [p.vector];
+        while (this.pages[i + 1]?.vector) group.push(this.pages[++i].vector);
+        accepted.push(vectorScore(group));
+        merged = joinPages(accepted);
+        continue;
+      }
       if (!p.score) {
         update(i);
         try {

@@ -29,8 +29,12 @@ Anyone can enroll a discoverable passkey. A verified login creates a
 
 ## Analysis and limits
 
-The browser rasterizes one PDF page or image to JPEG, up to 2200 px on the
-long side. The Worker receives that image and optional measured staff positions
+For supported vector PDFs the browser reads individual Maestro glyphs, beam
+paths and text coordinates. This path expects a single treble staff with
+common time and a consistent flat or natural key. It checks 48 ticks per bar,
+resolves one repeat across pages and applies 8vb to sounding pitches. A
+page without verifiable geometry falls back to image analysis. Images and
+remaining PDF pages are rasterized to JPEG at up to 2200 px on the long side. The Worker receives that image and optional measured staff positions
 only after explicit submission. The Responses request uses store=false.
 D1 holds passkey public credentials, challenges, hashed sessions and a usage
 ledger. It does not hold sheet music, audio or lyrics.
@@ -46,10 +50,12 @@ This local $20 guard excludes other services, taxes and any other uses of the ke
 Review the rates, model snapshot, hold and tests together before changing models.
 
 Image transcription is approximate. Check lyrics, rhythm and pitch before saving.
-The editor is monophonic, up to 320 events and 180 seconds. One lyric syllable
+The editor shows one melodic line. Single pages allow 320 events and 180
+seconds. Joined pages allow 960 events and 360 seconds. One lyric syllable
 per vocal attack, a hyphen for melisma, a trailing space for a word break.
 A pitched note with an empty lyric plays on piano in the accompaniment and
-breaks the vocal phrase. Use _ in the bulk editor or clear a note's lyric.
+breaks the vocal phrase. Printed-only accompaniment plays those pitches and
+their detected lower chord tones without filling rests. Use _ in the bulk editor or clear a note's lyric.
 A literal 라 remains a sung syllable. The server checks printed bar lengths, unfolds one repeat with alternate endings, joins same-pitch ties and subdivides short multi-syllable lyrics before synthesis. MusicXML
 uses the first part and voice. MIDI takes the first non-drum track, prioritizing
 higher simultaneous notes. Playback uses a single tempo. Staff symbols are

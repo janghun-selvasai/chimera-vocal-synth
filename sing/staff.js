@@ -232,7 +232,8 @@ export function staff(score, small = false) {
         const { step, alt, key, name } = spelling(midi || 71, f);
         const before = active.get(step) ?? key;
         if (midi) active.set(step, alt);
-        const y = midi ? yOf(step) : 70;
+        const lower = midi && score.notes[part.i].lower;
+        const y = midi ? yOf(step + (lower ? 7 : 0)) : 70;
         top = Math.min(top, y - 40);
         bottom = Math.max(bottom, y - 105);
         const advance = (k, o) =>
@@ -247,6 +248,7 @@ export function staff(score, small = false) {
             : a + Math.min(26, (z - a) * 0.5);
         return {
           ...part,
+          lower,
           x,
           y,
           a,
@@ -265,7 +267,26 @@ export function staff(score, small = false) {
       content += line(x1, 50, x1, 90, 1.3);
       if (b.index === bars.length - 1)
         content += line(x1 - 4, 50, x1 - 4, 90, 3.5);
-      for (const n of events) {
+      const baseline = 110 + Math.max(0, ...events.map((e) => e.y - 95));
+      const hasOctave = events.some((n) => n.lower);
+      const lyricY = hasOctave
+        ? baseline + 36
+        : 134 + Math.max(0, ...events.map((e) => e.y - 105));
+      bottom = Math.max(bottom, lyricY - 134);
+      for (const [index, n] of events.entries()) {
+        if (n.lower && !events[index - 1]?.lower) {
+          const last = events.slice(index).find((e) => !e.lower)?.a ?? x1;
+          content += text(n.a + 12, baseline + 8, "8vb", 12, "#63568b");
+          if (last - n.a > 32)
+            content +=
+              '<path d="M' +
+              (n.a + 26) +
+              " " +
+              (baseline + 4) +
+              "H" +
+              (last - 3) +
+              'v-5" stroke="#63568b" stroke-dasharray="4 3" fill="none"/>';
+        }
         const w = Math.min(60, n.z - n.a - 2);
         const id =
           'data-i="' + n.i + '" data-at="' + n.at + '" data-x="' + n.x + '"';
@@ -292,12 +313,7 @@ export function staff(score, small = false) {
           (n.z - n.a) +
           '" y="29" height="125"/><g class="note">' +
           shape(n) +
-          text(
-            n.x,
-            134 + Math.max(0, ...events.map((e) => e.y - 105)),
-            n.lyric,
-            19,
-          ) +
+          text(n.x, lyricY, n.lyric, 19) +
           "</g></g>";
       }
     }

@@ -46,7 +46,9 @@ export function dialogs(current, replace) {
         ? " · 불러오는 중…"
         : pending
           ? " · 분석 대기 " + pending + "장"
-          : " · 준비 완료");
+          : queue.pages.some((p) => p.vector)
+            ? " · PDF 음표 인식 완료"
+            : " · 준비 완료");
     $("#file").disabled = loading;
     for (const b of $("#pages").querySelectorAll("button")) b.disabled = busy;
     $("#analyze").hidden = !queue.pages.length;
@@ -86,7 +88,7 @@ export function dialogs(current, replace) {
           badge.textContent = page.format;
           item.append(badge);
         }
-        if (page.score) item.classList.add("done");
+        if (page.score || page.vector) item.classList.add("done");
         item.append(label, close);
         return item;
       }),
@@ -104,7 +106,7 @@ export function dialogs(current, replace) {
       ? "이번 달 분석 사용량이 남아 있지 않습니다."
       : user.signedIn
         ? ""
-        : "PDF와 이미지 분석에는 패스키 로그인이 필요합니다.";
+        : "이미지로 분석할 페이지는 패스키 로그인이 필요합니다.";
     $("#balance").textContent = info || "패스키로 로그인되어 있습니다.";
     $("#quota").textContent = info;
     controls();

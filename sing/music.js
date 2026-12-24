@@ -91,6 +91,7 @@ const triads = {
   maj: [0, 4, 7],
   m: [0, 3, 7],
   min: [0, 3, 7],
+  6: [0, 4, 7, 9],
   7: [0, 4, 7, 10],
   maj7: [0, 4, 7, 11],
   m7: [0, 3, 7, 10],
@@ -101,7 +102,7 @@ const triads = {
 export function chord(s) {
   if (typeof s !== "string" || s.length > 20) return null;
   const match =
-    /^([A-G])([b#]?)(maj7|m7|maj|min|7|m|sus4|dim|aug)?(?:\/[A-G][b#]?)?$/.exec(
+    /^([A-G])([b#]?)(maj7|m7|maj|min|6|7|m|sus4|dim|aug)?(?:\/[A-G][b#]?)?$/.exec(
       s.replaceAll("♭", "b").replaceAll("♯", "#"),
     );
   if (!match) return null;

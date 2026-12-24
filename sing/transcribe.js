@@ -31,10 +31,10 @@ Return every printed bar in order, ONCE, including rests. line = staff row count
 Each event: ticks are 12 per quarter, eighth=6, dotted eighth=9, sixteenth=3, half=24, dotted half=36, whole=48. Check each bar sums correctly (48 in 4/4 except pickups). Include EVERY rest including initial half rests, full bar rests, and eighth rests. Never shorten held notes. MIDI is integer 36..88 or 0 for rest. Check the key signature on each row and apply flats or sharps throughout, including across octave boundaries. Use staff geometry, NOT chord labels. Treble clef from low to high: ledger below C4 60, below D4 62, bottom line E4 64, first space F4 65, second line G4 67, A4 69, B4 71, C5 72, D5 74. X heads with lyrics are rhythmic speech, assign the corresponding pitch.
 Lyric per event: first verse TOP row only, normally one Hangul syllable, optionally followed by a single space at word boundaries. Use "" for rests, "+" on the second note of a same-pitch tie (including across systems or endings), "-" only to continue a vowel on a different pitch. Do not confuse re-attacks with ties. For EVERY pitched note without a printed lyric in the intro, interludes or outro, keep its pitch and duration and set lyric to "". Do the same for untexted notes elsewhere unless there is a clear tie or vocal melisma. Never supply filler syllables such as 라. Use 라 only when literally printed under the note. The first sung syllable must align with the first actual lyric, never an earlier instrumental note. If two or three Korean syllables share ONE printed note (especially X note exclamations), include ALL of them in that event's lyric, omitting punctuation. The singer will subdivide that note. Never truncate exclamations. Avoid invented text. Check vertical alignment with lyrics. Short Korean warning only for real ambiguities or omissions. No extra commentary.`;
 
-export function unfold(raw) {
+export function unfold(raw, pageCount = 1) {
   const { bars, meter, repeatStart, repeatEnd, firstEnding, secondEnding } =
     raw;
-  if (!bars?.length || bars.length > 96)
+  if (!bars?.length || bars.length > 96 * pageCount)
     throw Error("악보의 마디를 확인할 수 없습니다.");
   const [num, den] = meter.split("/").map(Number);
   const expected = (48 * num) / den;
@@ -104,10 +104,19 @@ export function unfold(raw) {
           midi: n.midi,
           beats,
           lyric: n.lyric === "+" ? "-" : n.lyric,
+          ...(n.lower ? { lower: true } : {}),
         });
+      // Keep lower chord tones at their printed attack when the top note is tied.
+      const note = notes.at(-1);
+      if (n.extra?.length && !note.lyric) {
+        note.underlay ??= [];
+        for (const midi of n.extra)
+          note.underlay.push({ midi, offset: note.beats - beats, beats });
+      }
     }
   return validate({
     title: raw.title,
+    pageCount,
     bpm: raw.bpm,
     meter,
     fifths: raw.fifths,

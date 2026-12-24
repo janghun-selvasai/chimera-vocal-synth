@@ -14,7 +14,17 @@ export function arrangement(score, shift, style) {
   // Play the printed instrumental line once per original note, even across barlines.
   let at = 0;
   for (const n of score.notes) {
-    if (n.midi && !isVocal(n))
+    if (n.midi && !isVocal(n)) {
+      for (const tone of n.underlay || []) {
+        if (tone.offset < n.beats)
+          events.push({
+            kind: "piano",
+            note: tone.midi + shift,
+            t: lead + (at + tone.offset) * beat,
+            length: Math.min(tone.beats, n.beats - tone.offset) * beat,
+            gain: 0.26,
+          });
+      }
       events.push({
         kind: "piano",
         note: n.midi + shift,
@@ -22,8 +32,10 @@ export function arrangement(score, shift, style) {
         length: n.beats * beat,
         gain: 0.34,
       });
+    }
     at += n.beats;
   }
+  if (style === "printed") return events;
   bars.forEach((bar, i) => {
     const chord = harmonies[i],
       pc = mod(chord.root + shift);

@@ -1,3 +1,4 @@
+import { readVector } from "./vector.js";
 import { validate } from "./score.js";
 const defaults = (file) => ({
   title: file.name.replace(/\.[^.]+$/, ""),
@@ -144,6 +145,14 @@ export async function source(file) {
         ctx.canvas.width = viewport.width;
         ctx.canvas.height = viewport.height;
         await page.render({ canvasContext: ctx, viewport }).promise;
+        try {
+          return readVector(await page.getOperatorList(), pdf.OPS);
+        } catch {
+          // Unrecognized glyph encoding: keep this page available as an image.
+          return null;
+        } finally {
+          page.cleanup();
+        }
       },
     };
   }
