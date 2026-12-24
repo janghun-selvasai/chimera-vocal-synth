@@ -54,7 +54,7 @@ for (const code of [
 await rm("dist/assets", { recursive: true, force: true });
 const worker = await build({
   ...common,
-  entryPoints: ["melody-worker.js", "voice-worker.js"],
+  entryPoints: ["voice-worker.js"],
   external: ["*.wasm?url"],
   entryNames: "[name]-[hash]",
   metafile: true,
@@ -71,7 +71,6 @@ const bundle = await build({
   metafile: true,
   entryPoints: ["app.js"],
   define: {
-    __MELODY_WORKER__: JSON.stringify("/" + workerPath("melody-worker")),
     __VOICE_WORKER__: JSON.stringify("/" + workerPath("voice-worker")),
     __MUSIC_GLYPHS__: JSON.stringify(glyphs),
   },

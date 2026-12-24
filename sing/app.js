@@ -152,7 +152,6 @@ function mode(state) {
   icons();
 }
 function stop() {
-  media.stopAudio();
   if (movie) {
     movie.abort();
     return;
@@ -187,7 +186,6 @@ function replace(s, source) {
   score = s;
   selected = 0;
   if (source) {
-    media.forget();
     $("#reset").hidden = source === "DEMO SCORE";
     $("#origin").textContent = source;
     $("#staff").scrollTop = 0;
@@ -254,7 +252,7 @@ function tick() {
 }
 function lockFilm(on, offline = false) {
   for (const el of document.querySelectorAll(
-    "header,#sourceBar,.title,.grid .sheet,aside,footer,#play,#download,#seek,#stop",
+    "header,.title,.grid .sheet,aside,footer,#play,#download,#seek,#stop",
   ))
     el.inert = on;
   $("#record").classList.toggle("rolling", on);
@@ -372,7 +370,6 @@ async function perform(action) {
     warning("합성 엔진을 준비하는 중입니다. 잠시 뒤 재생을 눌러 주세요.");
     return;
   }
-  media.stopAudio();
   if (movie) {
     movie.abort();
     return;
@@ -550,15 +547,10 @@ $("#voices").onclick = (e) => {
   warning(score.warning);
 };
 $("#reset").onclick = () => {
-  media.clearPages();
+  imports.clearPages();
   replace(example(), "DEMO SCORE");
 };
-const media = dialogs(
-  () => score,
-  replace,
-  stop,
-  () => perform("play"),
-);
+const imports = dialogs(() => score, replace);
 document.addEventListener(
   "drop",
   (e) => {

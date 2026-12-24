@@ -77,21 +77,4 @@ pair fall back to foreground-only MediaRecorder capture in real time.
 Neither path requests access to a camera, microphone or screen. Save the
 result before reloading the page or creating another video.
 
-## Local recording input
-
-The audio/video dialog uses the browser's media decoder. It accepts a file up to
-150 MiB and 20 minutes with a selected excerpt of up to 180 seconds. The original
-audio, lyrics and PCM remain in the tab. The separate melody worker receives a
-transferable 12 kHz mono buffer. It measures harmonic salience at 10 ms intervals,
-follows a single line with a transition cost, estimates tempo and phase, and
-quantizes to eighth notes. A second alignment pass uses gaps, repeated attacks,
-vowel changes and word boundaries to allocate Korean syllables. A hyphen in
-the lyrics can explicitly continue a vowel onto another pitch.
-
-This is a draft transcription. It does not isolate vocals, recognize lyrics,
-recreate the singer's timbre, recover the arrangement or follow arbitrary
-tempo changes. Backing vocals, drums, prominent instruments and long intros
-can shift the detected notes. For best results select a short vocal passage,
-enter the sung text including repeats, then check against the local preview.
-You can override tempo and meter, re-run the excerpt and edit individual notes.
 Use `node --test sing/*.test.js` to run the offline tests.

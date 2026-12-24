@@ -3,7 +3,6 @@ import {
   startRegistration,
 } from "@simplewebauthn/browser";
 import { PageQueue } from "./pages.js";
-import { isRecording, mediaInput } from "./media.js";
 import { validate } from "./score.js";
 const $ = (s) => document.querySelector(s);
 const dialog = $("dialog");
@@ -22,7 +21,7 @@ async function api(path, body, headers) {
   if (!response.ok) throw Error(data.error);
   return data;
 }
-export function dialogs(current, replace, stop, sing) {
+export function dialogs(current, replace) {
   const queue = new PageQueue(),
     files = [];
   let user,
@@ -31,20 +30,11 @@ export function dialogs(current, replace, stop, sing) {
     loading = false;
   const error = (s) => ($("#error").textContent = s);
   function show(id) {
-    media.stopAudio();
     for (const el of dialog.querySelectorAll(":scope > div"))
       el.hidden = el.id !== id;
     error("");
     if (!dialog.open) dialog.showModal();
   }
-  const media = mediaInput({
-    show,
-    error,
-    replace,
-    stop,
-    sing,
-    locked: () => loading,
-  });
   function controls() {
     const pending = queue.pending;
     const busy = reading || loading;
@@ -218,12 +208,7 @@ export function dialogs(current, replace, stop, sing) {
     if (loading) return;
     const batch = Array.from(e.dataTransfer.files);
     if (!batch.length) return;
-    if (!dialog.open || !$("#import").hidden || !$("#media").hidden) {
-      if (isRecording(batch[0]) && !reading) media.choose(batch[0]);
-      else if (!$("#media").hidden && dialog.open)
-        error("음원이나 영상 파일을 선택해 주세요.");
-      else append(batch);
-    }
+    if (!dialog.open || !$("#import").hidden) append(batch);
   };
   action("#analyze", async () => {
     if (queue.pending && !user?.signedIn) {
@@ -276,7 +261,6 @@ export function dialogs(current, replace, stop, sing) {
   });
   refresh().catch(() => {});
   return {
-    ...media,
     clearPages: () => {
       queue.clear();
       render();

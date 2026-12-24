@@ -10,7 +10,6 @@
     "@simplewebauthn/server": "^14.2.1",
     "@tonejs/midi": "^2.0.28",
     "esbuild": "^0.28.2",
-    "fft.js": "^4.0.4",
     "lucide": "^1.95.0",
     "mediabunny": "^1.66.8",
     "pdfjs-dist": "^6.5.438",
