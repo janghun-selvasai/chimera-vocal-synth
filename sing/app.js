@@ -1,6 +1,7 @@
 import { backing, mix, lead } from "./accompaniment.js";
 import { keys } from "./music.js";
 import { openRecorder, record } from "./record.js";
+import { runVoice } from "./voice-job.js";
 import { StreamPlayer } from "./stream.js";
 import { initChimera } from "../src/wasm/chimera.ts";
 import {
@@ -120,7 +121,14 @@ function display(t) {
   $("#seek").value = t;
   $("#time").textContent = format(t) + " / " + format(duration());
 }
+let vocalStart;
 function paint() {
+  vocalStart = lead;
+  for (const n of score.notes) {
+    if (isVocal(n)) break;
+    vocalStart += (n.beats * 60) / score.bpm;
+  }
+  if (!score.notes.some(isVocal)) vocalStart = 0;
   active = -1;
   updateKey();
   activePart = null;
@@ -250,9 +258,11 @@ function tick() {
     : 0;
   const label = player.waiting
     ? "소리 준비 중 " + progress + "%"
-    : job
-      ? "재생 중 · 합성 " + progress + "%"
-      : "노래하는 중";
+    : vocalStart > 1.5 && player.currentTime < vocalStart
+      ? "첫 가사까지 " + Math.ceil(vocalStart - player.currentTime) + "초"
+      : job
+        ? "재생 중 · 합성 " + progress + "%"
+        : "노래하는 중";
   if ($("#status").textContent !== label) status(label);
   animation = requestAnimationFrame(tick);
 }
@@ -286,35 +296,24 @@ function clearFilm() {
 $("#dismiss").onclick = clearFilm;
 function render(ctl, update) {
   if (take.ready === take.samples.length) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(__VOICE_WORKER__, { type: "module" });
-    const finish = (err) => {
-      worker.terminate();
-      if (err) reject(err);
-      else resolve();
-    };
-    ctl.signal.addEventListener("abort", () => finish(ctl.signal.reason), {
-      once: true,
-    });
-    worker.onerror = () => finish(Error("합성 엔진을 시작하지 못했어요."));
-    worker.onmessage = ({ data }) => {
-      if (ctl.signal.aborted) return;
-      if (data.error) return finish(Error(data.error));
-      const { pcm, offset, frames } = data;
-      take.samples.set(pcm, offset);
-      take.frames.push(...frames);
-      take.ready = offset + pcm.length;
-      update();
-      if (!ctl.signal.aborted && take.ready === take.samples.length) finish();
-    };
-    worker.postMessage({
+  return runVoice(
+    {
       score,
       voice,
       shift: shift(),
       style: $("#style").value,
       length: take.samples.length,
-    });
-  });
+    },
+    engine,
+    ctl.signal,
+    ({ pcm, offset, frames }) => {
+      ctl.signal.throwIfAborted();
+      take.samples.set(pcm, offset);
+      take.frames.push(...frames);
+      take.ready = offset + pcm.length;
+      update();
+    },
+  );
 }
 async function prepare(stream) {
   if (mixed) return;

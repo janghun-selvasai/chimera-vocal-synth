@@ -52,26 +52,20 @@ for (const code of [
   glyphs[code] = g.getPath(0, 0, 40).toPathData(2);
 }
 await rm("dist/assets", { recursive: true, force: true });
-const worker = await build({
+// The worker is loaded on the first play, often long after the page.
+// Keep its URL stable for the lifetime of this message protocol.
+await build({
   ...common,
   entryPoints: ["voice-worker.js"],
   external: ["*.wasm?url"],
-  entryNames: "[name]-[hash]",
-  metafile: true,
   outdir: "dist/assets",
 });
-const workerPath = (name) =>
-  Object.keys(worker.metafile.outputs)
-    .find((k) => k.includes("/" + name + "-") && k.endsWith(".js"))
-    .split("/")
-    .at(-1);
 const bundle = await build({
   ...common,
   entryNames: "[name]-[hash]",
   metafile: true,
   entryPoints: ["app.js"],
   define: {
-    __VOICE_WORKER__: JSON.stringify("/" + workerPath("voice-worker")),
     __MUSIC_GLYPHS__: JSON.stringify(glyphs),
   },
   outdir: "dist/assets",

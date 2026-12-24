@@ -306,8 +306,17 @@ async function handle(request, env) {
 export default {
   async fetch(request, env) {
     try {
-      if (!new URL(request.url).pathname.startsWith("/api/"))
-        return env.ASSETS.fetch(request);
+      const { pathname } = new URL(request.url);
+      // Before the stable URL, open tabs retained a content-hashed
+      // worker URL. Their synthesis message format is still supported.
+      if (
+        ["GET", "HEAD"].includes(request.method) &&
+        /^\/voice-worker-[A-Z0-9]{8}\.js$/.test(pathname)
+      )
+        return env.ASSETS.fetch(
+          new Request(new URL("/voice-worker.js", request.url), request),
+        );
+      if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
       return await handle(request, env);
     } catch {
       return fail("요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.", 500);

@@ -23,6 +23,12 @@ synthesize, edit and import MIDI or uncompressed partwise MusicXML without
 a server. The production Worker is `sing/dist/index.js`. Bind the D1 database
 `chimera-sing` as DB using `schema.sql`, and the static directory as ASSETS
 with the rules in `_headers` and Worker-first routing for `/api/*`.
+The player loads /voice-worker.js on demand. Keep this URL revalidated and
+the render message format compatible with open tabs. The Worker maps the
+previous hashed names to this asset. If the script fails to start, the page
+can synthesize with its loaded engine until a new playback starts. Score
+errors and failures after the first block propagate to the player.
+
 Enable nodejs_compat. Preserve secrets across deployments. To rotate the key
 interactively use `cf workers secrets update OPENAI_API_KEY --type secret_text --worker chimera-sing`.
 The RP ID and allowed origin are pinned to the production domain.
