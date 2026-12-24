@@ -918,3 +918,182 @@ textarea {
     padding: 4px;
   }
 }
+.player {
+  flex-wrap: wrap;
+}
+#clipToggle[aria-expanded="true"],
+#hearClip {
+  color: var(--v);
+  background: #f2efff;
+  border-color: #d8d0ff;
+}
+#clipPanel {
+  flex-basis: 100%;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+#clipPanel button {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+#clipPanel small {
+  display: block;
+  color: var(--soft);
+  margin-top: 8px;
+}
+#clipPanel #wholeSong {
+  color: var(--soft);
+  border: 0;
+  padding: 4px;
+}
+#clipSpan {
+  color: var(--v);
+  font-weight: bold;
+}
+#clipSpan.invalid {
+  color: #ae3040;
+}
+.clipFields,
+.clipFields label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.clipFields label:nth-of-type(2) {
+  margin-left: 12px;
+}
+.clipFields input[type="text"] {
+  width: 86px;
+  padding: 6px 4px;
+  text-align: center;
+  font: 14px monospace;
+}
+.clipFields input[aria-invalid="true"] {
+  border-color: #c33b50;
+}
+#hearClip {
+  margin-left: auto;
+}
+.clipTrack {
+  position: relative;
+  margin: 0 0 6px;
+  height: 32px;
+}
+.clipTrack div {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 13px;
+  height: 6px;
+  border-radius: 6px;
+  background: linear-gradient(
+    to right,
+    #e6e4ef var(--in),
+    var(--v) var(--in) var(--out),
+    #e6e4ef var(--out)
+  );
+}
+.clipTrack input {
+  position: absolute;
+  inset: 0;
+  appearance: none;
+  pointer-events: none;
+  background: none;
+  margin: 0;
+  /* Leave room for both handles even when selecting a second in a long song. */
+  width: calc(100% - 18px);
+  height: 32px;
+  touch-action: pan-y;
+}
+#rightGrip {
+  left: 18px;
+}
+.clipTrack input:focus {
+  z-index: 1;
+}
+.clipTrack input::-webkit-slider-thumb {
+  appearance: none;
+  pointer-events: auto;
+  background: white;
+  border: 3px solid var(--v);
+  border-radius: 6px;
+  width: 18px;
+  height: 24px;
+  box-shadow: 0 1px 3px #26165426;
+  cursor: ew-resize;
+}
+.clipTrack input::-moz-range-thumb {
+  pointer-events: auto;
+  background: white;
+  border: 3px solid var(--v);
+  border-radius: 6px;
+  width: 12px;
+  height: 18px;
+  cursor: ew-resize;
+}
+@media (max-width: 1120px) {
+  #clipToggle span {
+    display: none;
+  }
+  #clipToggle {
+    padding: 9px;
+  }
+}
+@media (max-width: 1080px) {
+  .clipFields label:nth-of-type(2) {
+    margin-left: 0;
+  }
+  #clipPanel button {
+    padding: 6px;
+  }
+}
+@media (max-width: 660px) {
+  #clipToggle {
+    padding: 8px;
+  }
+  .clipFields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 10px;
+  }
+  .clipFields label {
+    justify-content: space-between;
+  }
+  .clipFields input[type="text"] {
+    flex: 1;
+    max-width: 118px;
+  }
+  #markIn {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  #hearClip {
+    grid-column: 1/-1;
+    width: 100%;
+  }
+  #clipPanel small {
+    font-size: 11px;
+  }
+  #status {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .player .progress {
+    min-width: 74px;
+  }
+}
+@media (max-width: 420px) {
+  .player #stop {
+    display: none;
+  }
+  #clipToggle,
+  #record,
+  #download {
+    padding: 7px;
+  }
+}

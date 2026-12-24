@@ -90,3 +90,14 @@ test("stop during startup does not start a fallback", async (t) => {
   ctl.abort();
   await assert.rejects(pending, { name: "AbortError" });
 });
+test("a clip accepts the first block covering its end, even from an older worker", async (t) => {
+  stubWorker(t, (w) =>
+    w.onmessage({ data: { offset: 0, pcm: new Float32Array(3), frames: [] } }),
+  );
+  const blocks = [];
+  await runVoice({ ...input, until: 2 }, {}, signal(), (block) =>
+    blocks.push(block),
+  );
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].pcm.length, 3);
+});

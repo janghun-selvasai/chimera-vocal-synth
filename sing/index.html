@@ -176,6 +176,15 @@
             />
           </div>
           <button
+            id="clipToggle"
+            aria-label="구간 저장"
+            aria-expanded="false"
+            aria-controls="clipPanel"
+            title="구간 저장"
+          >
+            <i data-lucide="scissors"></i><span>구간</span>
+          </button>
+          <button
             id="record"
             disabled
             title="영상 만들기"
@@ -186,6 +195,60 @@
           <button id="download" disabled>
             <i data-lucide="download"></i>WAV
           </button>
+          <div id="clipPanel" hidden>
+            <div class="row">
+              <b>구간 저장</b>
+              <output id="clipSpan" aria-live="polite"></output>
+              <span class="grow"></span>
+              <button id="wholeSong">전체 곡으로</button>
+            </div>
+            <div class="clipTrack">
+              <div></div>
+              <input
+                type="range"
+                id="leftGrip"
+                min="0"
+                step="1"
+                aria-label="구간 시작점"
+              />
+              <input
+                type="range"
+                id="rightGrip"
+                min="0"
+                step="1"
+                aria-label="구간 끝점"
+              />
+            </div>
+            <div class="clipFields">
+              <label
+                >시작<input
+                  id="clipIn"
+                  type="text"
+                  spellcheck="false"
+                  aria-label="시작 시간"
+                  title="분:초 또는 초"
+              /></label>
+              <button id="markIn" aria-label="현재 위치를 시작으로">
+                현재 위치
+              </button>
+              <label
+                >끝<input
+                  id="clipOut"
+                  type="text"
+                  spellcheck="false"
+                  aria-label="끝 시간"
+                  title="분:초 또는 초"
+              /></label>
+              <button id="markOut" aria-label="현재 위치를 끝으로">
+                현재 위치
+              </button>
+              <button id="hearClip"><i data-lucide="play"></i>미리 듣기</button>
+            </div>
+            <small
+              >양쪽 손잡이를 끌거나 시간을 입력하세요. 영상과 WAV 모두 선택한
+              구간만 저장됩니다.</small
+            >
+          </div>
         </section>
       </div>
       <footer>
@@ -255,9 +318,8 @@
       <div id="guide">
         <h2>사용 안내</h2>
         <p>
-          첫 소절이 준비되면 재생하면서 다음 부분을 합성합니다. WAV 저장과 영상
-          만들기는 전체 합성이 끝나면 사용할 수 있어요. 재생 중에는 입 모양과
-          성대의 기본주파수(F0)를 확인하세요.
+          첫 소절이 준비되면 재생하면서 다음 부분을 합성합니다. 재생 중에는 입
+          모양과 성대의 기본주파수(F0)를 확인하세요.
         </p>
         <p>
           음표를 눌러 음높이, 길이(4분음표 = 1), 가사를 고칠 수 있습니다. 남성은
@@ -275,6 +337,14 @@
           ‘악보 음표만’을 고르면 가사 없는 음표만 피아노로 연주하고 쉼표는
           그대로 둡니다. 피아노와 리듬 밴드는 코드와 멜로디를 따라 반주합니다.
           조표 변경은 표기만 바꾸며 보컬 설정의 조옮김은 재생 음높이를 바꿉니다.
+        </p>
+        <p>
+          가위 버튼으로 구간 저장을 열면 현재 재생 위치가 시작점이 됩니다.
+          악보나 재생 막대에서 위치를 고른 뒤 시작 또는 끝 옆의 ‘현재 위치’를
+          누르세요. 시간은 1:05.25 또는 65.25처럼 입력할 수 있습니다. 미리
+          듣기로 확인한 뒤 영상이나 WAV를 누르세요. 이미 재생 중이라면 선택한
+          끝점까지 합성이 진행되면 저장할 수 있습니다. ‘전체 곡으로’를 누르면
+          구간 선택이 해제됩니다.
         </p>
         <p>
           영상 버튼을 누르면 소리를 재생하지 않고 악보와 성도 움직임을 영상

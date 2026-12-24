@@ -98,7 +98,7 @@ for tuplets, dense passages, and nonstandard durations.
 
 Web Audio renders the backing track on the same timeline as the vocal PCM,
 including the 320 ms engine lead-in. The WAV, player and recording all use
-the same mix. The video exporter draws 1280 × 720 frames at 24 fps on the
+the same mix. Use the scissors in the player to mark a start and end, drag the handles or enter minutes and seconds (e.g. `1:05.25` or `65.25`). Preview stops on the same exclusive sample boundary used by both saves. A fresh clip render keeps the preceding musical context and stops the voice worker after the requested end. Extending beyond a cached prefix restarts synthesis. The fallback without a worker can take the full render time. The video exporter draws 1280 × 720 frames at 24 fps on the
 PCM timeline. WebCodecs and Mediabunny encode H.264/AAC MP4 or VP9/VP8 and
 Opus WebM locally without starting playback. Hiding a tab does not cancel
 export. A suspended browser may pause work. Devices without a usable codec

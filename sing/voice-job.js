@@ -26,7 +26,8 @@ export async function runVoice(input, engine, signal, emit) {
         if (data.error) return finish(Error(data.error));
         try {
           emit(data);
-          if (data.offset + data.pcm.length === input.length) finish();
+          if (data.offset + data.pcm.length >= (input.until ?? input.length))
+            finish();
         } catch (e) {
           finish(e);
         }

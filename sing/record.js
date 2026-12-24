@@ -87,6 +87,7 @@ export async function record(
   frame,
   signal,
   progress,
+  offset = 0,
 ) {
   const c = document.createElement("canvas");
   c.width = 1280;
@@ -111,7 +112,9 @@ export async function record(
   const voiceLabel = { male: "성인 남성", female: "성인 여성", child: "아동" }[
     voice
   ];
-  function draw(t) {
+  // The video starts at zero. The score, vocal tract and beat stay on song time.
+  function draw(elapsed) {
+    const t = offset + elapsed;
     frame(t);
     const beat = Math.max(0, ((t - lead) * score.bpm) / 60);
     const row =
@@ -183,7 +186,7 @@ export async function record(
     label("성대 F0", 881, 582, 21, "#acbfd5");
     label(read("#hz"), 1203, 582, 32, "#72e4dc", "right");
     rect(42, 666, 1194, 9, 5, "#dcd9ed");
-    rect(42, 666, Math.max(1, (1194 * t) / duration), 9, 5, "#6141e9");
+    rect(42, 666, Math.max(1, (1194 * elapsed) / duration), 9, 5, "#6141e9");
   }
   if (session.offline) {
     const { chooseFormat, exportVideo } = await import("./video.js");

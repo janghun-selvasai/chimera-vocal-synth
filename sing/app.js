@@ -1,3 +1,4 @@
+import { clipEditor, clockText } from "./clip.js";
 import { backing, mix, lead } from "./accompaniment.js";
 import { keys } from "./music.js";
 import { openRecorder, record } from "./record.js";
@@ -7,6 +8,7 @@ import { initChimera } from "../src/wasm/chimera.ts";
 import {
   createIcons,
   Video,
+  Scissors,
   ArrowUpRight,
   Fingerprint,
   Upload,
@@ -31,6 +33,7 @@ const icons = () =>
   createIcons({
     icons: {
       Video,
+      Scissors,
       ArrowUpRight,
       Fingerprint,
       Upload,
@@ -67,6 +70,45 @@ let score = example(),
   ready = false;
 const player = new StreamPlayer();
 const duration = () => seconds(score) + 0.48;
+const sampleCount = () =>
+  Math.ceil(
+    (score.notes.reduce((t, n) => t + (n.beats * 60) / score.bpm, lead) +
+      0.16) *
+      player.rate,
+  );
+const clips = clipEditor(
+  sampleCount,
+  player.rate,
+  () => (player.paused ? Number($("#seek").value) : player.currentTime),
+  () => {
+    endPreview();
+    exportButtons();
+  },
+);
+let previewing = false;
+function endPreview() {
+  if (!previewing) return;
+  previewing = false;
+  player.pause();
+  cancelAnimationFrame(animation);
+  mode("idle");
+  status("미리 듣기 종료");
+}
+function exportButtons() {
+  const range = clips.range();
+  const disabled =
+    !ready ||
+    !range ||
+    (!!job && (!job.streaming || (take?.ready ?? 0) < range.to));
+  $("#download").disabled = disabled;
+  $("#record").disabled = !movie && disabled;
+  $("#hearClip").disabled = !ready || !range || (!!job && !job.streaming);
+  $("#clipPanel").inert = $("#clipToggle").inert =
+    !!movie || (!!job && !job.streaming);
+  const part = range?.suffix ? "선택 구간 " : "";
+  $("#download").title = part + "WAV 저장";
+  if (!movie) $("#record").title = part + "영상 만들기";
+}
 const format = (t) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 const compact = matchMedia("(max-width:660px)");
@@ -145,8 +187,10 @@ function paint() {
   pose();
 }
 function mode(state) {
-  $("#record").disabled = !!job || !ready;
-  $("#download").disabled = !!job || !ready;
+  exportButtons();
+  $("#hearClip").innerHTML = previewing
+    ? '<i data-lucide="square"></i>듣기 중지'
+    : '<i data-lucide="play"></i>미리 듣기';
   const [name, label] =
     state === "play"
       ? ["pause", "일시 정지"]
@@ -164,6 +208,7 @@ function stop() {
     movie.abort();
     return;
   }
+  previewing = false;
   if (job) {
     job.abort();
     player.reset();
@@ -195,6 +240,7 @@ function replace(s, source) {
   score = s;
   selected = 0;
   if (source) {
+    clips.reset();
     const printed = s.chords?.some(Boolean) || s.changes?.some((c) => c.length);
     const band = $("#band");
     band.querySelector('[value="chords"]').disabled = !printed;
@@ -214,7 +260,12 @@ function edit(fn, i = selected) {
     fn(s);
     validate(s);
     invalidate();
+    const retimed =
+      s.bpm !== score.bpm ||
+      s.notes.length !== score.notes.length ||
+      s.notes.some((n, i) => n.beats !== score.notes[i].beats);
     score = s;
+    if (retimed) clips.reset();
     selected = i;
     paint();
     display(0);
@@ -260,15 +311,17 @@ function tick() {
     ? "소리 준비 중 " + progress + "%"
     : vocalStart > 1.5 && player.currentTime < vocalStart
       ? "첫 가사까지 " + Math.ceil(vocalStart - player.currentTime) + "초"
-      : job
-        ? "재생 중 · 합성 " + progress + "%"
-        : "노래하는 중";
+      : previewing
+        ? "구간 미리 듣기"
+        : job
+          ? "재생 중 · 합성 " + progress + "%"
+          : "노래하는 중";
   if ($("#status").textContent !== label) status(label);
   animation = requestAnimationFrame(tick);
 }
 function lockFilm(on, offline = false) {
   for (const el of document.querySelectorAll(
-    "header,.title,.grid .sheet,aside,footer,#play,#download,#seek,#stop",
+    "header,.title,.grid .sheet,aside,footer,#play,#download,#seek,#stop,#clipToggle,#clipPanel",
   ))
     el.inert = on;
   $("#record").classList.toggle("rolling", on);
@@ -295,7 +348,7 @@ function clearFilm() {
 }
 $("#dismiss").onclick = clearFilm;
 function render(ctl, update) {
-  if (take.ready === take.samples.length) return Promise.resolve();
+  if (take.ready >= ctl.until) return Promise.resolve();
   return runVoice(
     {
       score,
@@ -303,6 +356,7 @@ function render(ctl, update) {
       shift: shift(),
       style: $("#style").value,
       length: take.samples.length,
+      until: ctl.until,
     },
     engine,
     ctl.signal,
@@ -315,8 +369,8 @@ function render(ctl, update) {
     },
   );
 }
-async function prepare(stream) {
-  if (mixed) return;
+async function prepare(stream, until = sampleCount()) {
+  if (mixed && take.ready >= until) return;
   if (
     score.notes.some(
       (n) => isVocal(n) && (n.midi + shift() < 30 || n.midi + shift() > 90),
@@ -331,15 +385,13 @@ async function prepare(stream) {
     throw Error("가사가 없는 악보입니다. 반주를 켜거나 가사를 입력해 주세요.");
   const ctl = (job = new AbortController());
   ctl.streaming = stream;
+  ctl.until = until;
   mode(stream ? "play" : "busy");
   status("합성 중 0%");
-  const end = score.notes.reduce(
-    (t, n) => t + (n.beats * 60) / score.bpm,
-    lead,
-  );
+
   take ??= {
     rate: 48000,
-    samples: new Float32Array(Math.ceil((end + 0.16) * 48000)),
+    samples: new Float32Array(sampleCount()),
     frames: [],
     ready: 0,
   };
@@ -348,12 +400,16 @@ async function prepare(stream) {
   function update() {
     if (!stream)
       status(
-        "합성 중 " + Math.floor((100 * take.ready) / take.samples.length) + "%",
+        "합성 중 " +
+          Math.min(100, Math.floor((100 * take.ready) / until)) +
+          "%",
       );
     if (take.ready === cursor) return;
     mixed = mix(take, bed?.(take.ready), ctl.volume, mixed, cursor, take.ready);
     cursor = take.ready;
     player.push(mixed, cursor);
+    if (stream && $("#download").disabled && !$("#clipPanel").hidden)
+      exportButtons();
   }
   ctl.remix = () => {
     const style = $("#band").value;
@@ -367,6 +423,7 @@ async function prepare(stream) {
   await render(ctl, update);
   ctl.signal.throwIfAborted();
   job = null;
+  if (movie) return;
   mode(player.paused ? "idle" : "play");
   if (player.paused) status(stream ? "일시 정지" : "노래 듣기");
 }
@@ -383,6 +440,8 @@ async function perform(action) {
     stop();
     return;
   }
+  const preview = action === "preview";
+  if (previewing && (preview || action === "play")) return endPreview();
   if (action === "play" && !player.paused) {
     player.pause();
     cancelAnimationFrame(animation);
@@ -391,28 +450,51 @@ async function perform(action) {
     return;
   }
   let session;
+  const returnTo = Number($("#seek").value);
   try {
-    if (action === "play") {
-      player.currentTime =
-        Number($("#seek").value) >= duration() ? 0 : Number($("#seek").value);
-      const resume = player.play();
+    const range = clips.range();
+    if (action !== "play" && !range) return;
+    // An early clip export may have stopped the worker after a prefix.
+    // Restart from the original score only when a later sample is requested.
+    const needed = action === "play" ? sampleCount() : range.to;
+    if ((job && job.until < needed) || (!job && take && take.ready < needed)) {
+      const t = Number($("#seek").value);
+      invalidate();
+      display(t);
+    }
+    if (action === "play" || preview) {
+      previewing = preview;
+      if (preview) player.pause();
+      cancelAnimationFrame(animation);
+      player.currentTime = preview
+        ? range.from / player.rate
+        : Number($("#seek").value) >= duration()
+          ? 0
+          : Number($("#seek").value);
+      const resume = player.play(preview ? range.to : Infinity);
       mode("play");
       tick();
       if (job) await resume;
       else {
-        await Promise.all([resume, prepare(true)]);
+        await Promise.all([resume, prepare(true, needed)]);
       }
       return;
     }
     if (action === "record") {
-      stop();
+      endPreview();
+      player.pause();
+      cancelAnimationFrame(animation);
+      mode("idle");
       session = openRecorder();
     }
-    await prepare(false);
+    await prepare(false, needed);
+    const samples = mixed.subarray(range.from, range.to);
+    const filename = score.title + "-CHIMERA" + range.suffix;
     if (action === "wav") {
       const a = document.createElement("a");
-      a.href = url ??= engine.speechUrl({ ...take, samples: mixed });
-      a.download = score.title + "-CHIMERA.wav";
+      if (url) URL.revokeObjectURL(url);
+      a.href = url = engine.speechUrl({ ...take, samples });
+      a.download = filename + ".wav";
       a.click();
     } else if (action === "record") {
       movie = new AbortController();
@@ -422,7 +504,7 @@ async function perform(action) {
       const result = await record(
         session,
         score,
-        mixed,
+        samples,
         take.rate,
         voice,
         frame,
@@ -434,11 +516,18 @@ async function perform(action) {
             status("실시간 녹화 · 탭을 유지하세요");
           } else status("영상 만드는 중 " + p + "%");
         },
+        range.from / take.rate,
       );
       clearFilm();
       filmURL = URL.createObjectURL(result.blob);
       $("#movieLink").href = filmURL;
-      $("#movieLink").download = score.title + "-CHIMERA." + result.ext;
+      $("#movieLink").download = filename + "." + result.ext;
+      $("#movieResult span").textContent = range.suffix
+        ? clockText(Math.round((range.from * 100) / take.rate)) +
+          " – " +
+          clockText(Math.ceil((range.to * 100) / take.rate)) +
+          " 구간 영상"
+        : "공연 영상이 준비됐어요.";
       $("#movieResult").hidden = false;
       $("#movieResult").scrollIntoView({ block: "nearest" });
     }
@@ -454,11 +543,15 @@ async function perform(action) {
     if (session && movie) {
       movie = null;
       lockFilm(false);
-      stop();
+      mode("idle");
+      player.currentTime = returnTo;
+      frame(returnTo);
+      status("노래 듣기");
     }
   }
 }
 function remix(reset) {
+  endPreview();
   const playing = !player.paused;
   const t = Number($("#seek").value);
   if (job) {
@@ -485,12 +578,19 @@ $("#band").onchange = () => {
   $("#volume").disabled = $("#band").value === "off";
   remix(true);
 };
-player.onended = stop;
+player.onended = () => {
+  if (!previewing) return stop();
+  const t = player.limit / player.rate;
+  endPreview();
+  frame(t);
+};
+$("#hearClip").onclick = () => perform("preview");
 $("#play").onclick = () => perform("play");
 $("#download").onclick = () => perform("wav");
 $("#record").onclick = () => perform("record");
 $("#stop").onclick = stop;
 $("#seek").oninput = (e) => {
+  endPreview();
   const t = Number(e.target.value);
   if (t >= duration() && !player.paused) return stop();
   player.currentTime = t;
@@ -500,6 +600,7 @@ $("#staff").onclick = (e) => {
   const g = e.target.closest("[data-i]");
   if (!g) return;
   if (job && !job.streaming) stop();
+  endPreview();
   select(+g.dataset.i);
   const t = Number(g.dataset.at)
     ? lead + (Number(g.dataset.at) * 60) / score.bpm
@@ -585,7 +686,8 @@ try {
   pose();
   status("노래 듣기");
   ready = true;
-  $("#record").disabled = $("#download").disabled = $("#play").disabled = false;
+  $("#play").disabled = false;
+  exportButtons();
 } catch (e) {
   status("엔진 로드 실패");
   warning(e.message);

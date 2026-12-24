@@ -8,6 +8,7 @@ export class StreamPlayer {
   ready = 0;
   origin = null;
   rate = 48000;
+  limit = Infinity;
   get currentTime() {
     if (this.origin === null) return this.start / this.rate;
     return Math.max(
@@ -23,7 +24,7 @@ export class StreamPlayer {
   get waiting() {
     return (
       this.origin === null ||
-      (this.end < this.samples.length &&
+      (this.end < Math.min(this.limit, this.samples.length) &&
         this.ctx.currentTime >= this.origin + this.end / this.rate)
     );
   }
@@ -46,7 +47,8 @@ export class StreamPlayer {
     this.samples = null;
     this.ready = 0;
   }
-  play() {
+  play(limit = Infinity) {
+    this.limit = limit;
     this.ctx ??= new AudioContext({ sampleRate: this.rate });
     this.paused = false;
     if (this.samples && this.start >= this.samples.length) this.currentTime = 0;
@@ -60,9 +62,11 @@ export class StreamPlayer {
   }
   schedule() {
     if (this.paused || !this.samples) return;
-    const { ctx, rate, samples, ready } = this;
+    const { ctx, rate, samples } = this;
+    const length = Math.min(samples.length, this.limit);
+    const ready = Math.min(this.ready, length);
     const step = rate / 4;
-    const done = ready === samples.length;
+    const done = ready === length;
     if (done && this.start >= ready) {
       this.onended();
       return;
@@ -87,7 +91,7 @@ export class StreamPlayer {
       src.onended = () => {
         if (!this.nodes.delete(src)) return;
         src.disconnect();
-        if (next === samples.length) this.onended();
+        if (next === length) this.onended();
         else this.schedule();
       };
       src.start(this.origin + this.end / rate);

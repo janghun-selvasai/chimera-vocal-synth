@@ -117,3 +117,27 @@ test("long scores split at breaths with only one lead and tail; melismas stay to
   }));
   for (const p of sections(score, length)) assert.equal(p.notes[0].lyric, "라");
 });
+test("preview stops at a non-block boundary during streaming and normal playback can resume", () => {
+  const p = new StreamPlayer(),
+    samples = Float32Array.from({ length: 100000 }, (_, i) => i);
+  p.ctx = clock();
+  let endings = 0;
+  p.onended = () => {
+    endings++;
+    p.pause();
+  };
+  p.currentTime = 0.5;
+  p.play(51321);
+  p.push(samples, 30000);
+  assert.equal(p.nodes.size, 0);
+  p.push(samples, 61000);
+  const calls = p.ctx.calls;
+  assert.equal(calls[0].buffer.first, 24000);
+  assert.equal(calls.at(-1).buffer.first + calls.at(-1).buffer.count, 51321);
+  p.ctx.currentTime = 4;
+  for (const n of calls) n.onended();
+  assert.equal(endings, 1);
+  p.push(samples, samples.length);
+  p.play();
+  assert.equal(calls.at(-1).buffer.first + calls.at(-1).buffer.count, 100000);
+});
