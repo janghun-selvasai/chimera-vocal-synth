@@ -1,3 +1,4 @@
+import { shapeBreath, expressionGain } from "./expression.js";
 import { prepareArticulation, fitArticulation } from "./articulation.js";
 import { connect, releases, singable } from "./phrasing.js";
 import { isVocal } from "./score.js";
@@ -23,7 +24,7 @@ export function stage(canvas) {
   };
 }
 export function makePlan(score, voice, shift, style) {
-  const plan = { gestures: [], segments: [], end: 0.32 };
+  const plan = { gestures: [], segments: [], end: 0.32, curve: [] };
   const phrase = [];
   function flush() {
     if (!phrase.length) return;
@@ -72,6 +73,7 @@ export function makePlan(score, voice, shift, style) {
     }
     connect(part);
     fitArticulation(part, weights, notes);
+    shapeBreath(part, phrase, plan.curve);
     plan.segments.push(...part.segments);
     plan.gestures.push(...part.gestures);
     for (const n of phrase) plan.end += (n.beats * 60) / score.bpm;
@@ -88,8 +90,10 @@ export function makePlan(score, voice, shift, style) {
   return tuneVowels(plan, voice);
 }
 export async function sing(plan, voice, signal, progress) {
-  let fade;
+  let fade, gain;
   function process(take, until) {
+    gain ??= expressionGain(plan.curve, take.rate);
+    gain(take.samples, until);
     fade ??= releases(plan.segments, take.rate);
     fade(take.samples, until);
   }

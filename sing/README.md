@@ -11,6 +11,14 @@ Held syllables do not count as repeated attacks. Adjacent vowels blend
 within the phrase. Before a rest the voice tapers into short early reflections
 without extending the score. The playhead, F0, pressure and flow use the generated WAV clock.
 
+Sentence dynamics are planned before splitting the score for WASM. Short
+rests can share a swell, while longer breaths reset it. Word starts get
+a small lift and endings taper. Spacing takes priority. With unspaced
+lyrics, particles and endings are only clues, so the planner can misread
+a word boundary. It does not infer meaning or rewrite lyrics. Breath
+gestures and smooth vocal gain share the same vowel timing. The backing
+track is mixed afterwards.
+
 ## Build and test
 
 From the repository root, run `bun run wasm` on Linux or WSL. Then with

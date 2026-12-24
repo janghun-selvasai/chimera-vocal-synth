@@ -1,3 +1,4 @@
+import { expressionScore } from "./expression.js";
 import { sections } from "./sections.js";
 
 // Both paths use the same PCM clock, chunk boundaries and cancellation.
@@ -9,7 +10,10 @@ export async function renderParts(
 ) {
   let sent = 0,
     frame = 0;
-  for (const { notes, start, end } of sections(score, length)) {
+  for (const { notes, start, end } of sections(
+    expressionScore(score),
+    length,
+  )) {
     signal.throwIfAborted();
     const plan = makePlan({ ...score, notes }, voice, shift, style);
     const base = start ? start - 15360 : 0; // discard the inner 320 ms warm-up
