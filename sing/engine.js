@@ -1,3 +1,4 @@
+import { connect, releases, singable } from "./phrasing.js";
 import { isVocal } from "./score.js";
 import { call } from "../src/wasm/chimera.ts";
 import { planSong, NEUTRAL } from "../src/wasm/engine.ts";
@@ -42,7 +43,7 @@ export function makePlan(score, voice, shift, style) {
       return {
         midi: midi + shift,
         beats,
-        syl: held ? { ...syl, onset: [], coda: [], melisma: true } : syl,
+        syl: singable(syl, held),
       };
     });
     if (i + 1 !== syllables.length)
@@ -67,6 +68,7 @@ export function makePlan(score, voice, shift, style) {
       g.t0 = v.t0 + Math.min(0.12, len * 0.18) + g.rampIn;
       g.t1 = v.t1 - g.rampOut;
     }
+    connect(part);
     plan.segments.push(...part.segments);
     plan.gestures.push(...part.gestures);
     for (const n of phrase) plan.end += (n.beats * 60) / score.bpm;
@@ -82,8 +84,13 @@ export function makePlan(score, voice, shift, style) {
   flush();
   return tuneVowels(plan, voice);
 }
-export function sing(plan, voice, signal, progress) {
-  return synthesize(
+export async function sing(plan, voice, signal, progress) {
+  let fade;
+  function process(take, until) {
+    fade ??= releases(plan.segments, take.rate);
+    fade(take.samples, until);
+  }
+  const result = await synthesize(
     plan,
     false,
     signal,
@@ -91,6 +98,11 @@ export function sing(plan, voice, signal, progress) {
     singerSource(voice, "original"),
     "studio",
     undefined,
-    progress,
+    (take, until) => {
+      process(take, until);
+      progress?.(take, until);
+    },
   );
+  process(result, result.samples.length);
+  return result;
 }
